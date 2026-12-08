@@ -21,7 +21,7 @@ export default function Footer() {
   return (
     <footer
       data-snow
-      className="inset-x-0 border-t border-neutral-200 bg-background-light py-3 text-text-light-body dark:border-neutral-800 dark:bg-background-dark dark:text-text-dark-body"
+      className="inset-x-0 border-t border-line-light bg-background-light py-3 text-text-light-body dark:border-neutral-800 dark:bg-background-dark dark:text-text-dark-headerDark"
     >
       <div className="mx-auto flex max-w-[700px] items-center justify-between px-6 text-center md:flex-row md:px-6">
         <div className="flex flex-col justify-start text-start">

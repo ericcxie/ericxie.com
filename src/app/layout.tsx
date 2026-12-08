@@ -49,7 +49,7 @@ export default function RootLayout({
           <CommandPalette posts={posts} projects={projects} />
           <div
             data-pond-stones
-            className="md:pb-30 mx-auto w-full max-w-[700px] flex-grow px-6 pb-20 pt-8 md:px-6 md:pt-20"
+            className="md:pb-30 mx-auto w-full max-w-[700px] flex-grow px-6 pb-20 pt-8 md:px-6 md:pt-12"
           >
             {children}
           </div>

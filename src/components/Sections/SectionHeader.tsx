@@ -13,8 +13,10 @@ export default function SectionHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-baseline justify-between", className)}>
-      <h1 className="text-xl font-bold">{title}</h1>
+    <div className={cn("mb-3 flex items-baseline justify-between", className)}>
+      <h1 className="text-sm text-text-light-body dark:text-text-dark-headerDark md:text-[15px]">
+        {title}
+      </h1>
       <Link
         href={href}
         className="group flex items-center gap-1 text-sm text-text-light-body transition-colors hover:text-text-light-headerLight dark:text-text-dark-headerDark dark:hover:text-text-dark-header"

@@ -7,7 +7,7 @@ type ExperienceItem = {
   position: string;
   date: string;
   logo: string;
-  // Wide wordmarks need more room than the default 24px box
+  // Wide wordmarks need more room than the default 24px box (drawn at 5/6 size)
   logoWidth?: number;
   color: string;
   link: string;
@@ -39,14 +39,14 @@ export const ExperienceCard = ({
       className={cn("block", className)}
     >
       <div className="flex items-center justify-between">
-        <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-neutral-200 bg-neutral-100 text-neutral-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:border-neutral-800 dark:bg-[#1c1c1c] dark:text-neutral-400 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-line-light bg-surface-light text-text-light-body dark:border-neutral-800 dark:bg-[#1a1a1a] dark:text-neutral-400">
           {/* The logo file is used as a mask, so it renders as a silhouette in the text colour */}
           <span
             role="img"
             aria-label={`${item.company} logo`}
-            className="h-6 bg-current"
+            className="h-5 bg-current"
             style={{
-              width: item.logoWidth ?? 24,
+              width: ((item.logoWidth ?? 24) * 5) / 6,
               maskImage: `url(${item.logo})`,
               WebkitMaskImage: `url(${item.logo})`,
               maskSize: "contain",
@@ -58,21 +58,21 @@ export const ExperienceCard = ({
             }}
           />
         </div>
-        <div className="ml-3 flex flex-grow flex-col justify-between">
-          <span className="text-[15px] font-bold md:text-lg">
+        <div className="ml-3 flex h-9 flex-grow flex-col justify-between">
+          <span className="text-[15px] font-bold leading-[18px] text-text-light-header dark:text-text-dark-header">
             {item.company}
             {item.present && (
-              <span className="ml-1 rounded-lg bg-gray-200 px-2 pb-1 pt-1.5 text-sm font-normal text-text-light-body dark:bg-[#252525] dark:text-text-dark-headerDark">
+              <span className="ml-1 rounded-lg bg-surface-light px-1.5 pb-0.5 pt-1 text-xs font-normal text-text-light-body dark:bg-[#252525] dark:text-text-dark-headerDark">
                 Present
               </span>
             )}
             {item.incoming && (
-              <span className="ml-1 rounded-lg bg-gray-200 px-2 pb-1 pt-1.5 text-sm font-normal text-text-light-body dark:bg-[#252525] dark:text-text-dark-headerDark">
+              <span className="ml-1 rounded-lg bg-surface-light px-1.5 pb-0.5 pt-1 text-xs font-normal text-text-light-body dark:bg-[#252525] dark:text-text-dark-headerDark">
                 Incoming
               </span>
             )}
           </span>
-          <span className="text-[13px] dark:text-text-dark-body">
+          <span className="text-[13px] leading-4 text-text-light-body dark:text-text-dark-headerDark">
             {item.position}
           </span>
         </div>

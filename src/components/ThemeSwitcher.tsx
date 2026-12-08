@@ -19,7 +19,7 @@ export default function ThemeSwitcher() {
       <button
         onClick={toggleTheme}
         aria-label="Toggle theme"
-        className="relative flex h-8 w-8 cursor-default items-center justify-center rounded-lg border border-neutral-200 transition duration-500 group-hover:border-neutral-400 dark:border-neutral-800 dark:group-hover:border-neutral-600"
+        className="relative flex h-8 w-8 cursor-default items-center justify-center rounded-lg border border-line-light transition duration-500 group-hover:border-neutral-300 dark:border-neutral-800 dark:group-hover:border-neutral-600"
       >
         {/* Both icons render from the server; the `dark` class that
             next-themes puts on <html> before first paint picks which one

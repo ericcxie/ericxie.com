@@ -6,6 +6,10 @@ import Link from "next/link";
 import { ProjectFigure } from "@/components/ui/ProjectFigure";
 import type { ProjectItem } from "@/types";
 
+// Cards fade out at both edges instead of being cut off mid-word
+const EDGE_FADE =
+  "linear-gradient(to right, transparent, black 16%, black 84%, transparent)";
+
 export default function ProjectCarousel({
   projects,
 }: {
@@ -25,7 +29,8 @@ export default function ProjectCarousel({
     // The cards never stop moving, so snow doesn't get to settle on them
     <div
       data-no-snow
-      className="relative overflow-hidden pt-4 [mask-image:linear-gradient(to_right,transparent,white_12%,white_88%,transparent)]"
+      className="relative overflow-hidden"
+      style={{ maskImage: EDGE_FADE, WebkitMaskImage: EDGE_FADE }}
     >
       <div className="overflow-hidden" ref={emblaRef}>
         <div className="flex touch-pan-y">

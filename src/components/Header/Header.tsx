@@ -165,7 +165,7 @@ export default function Header() {
             onClick={() =>
               window.dispatchEvent(new Event("command-palette:toggle"))
             }
-            className="group flex h-8 w-8 items-center justify-center gap-1 rounded-lg border border-neutral-200 text-text-light-body transition duration-500 hover:border-neutral-400 hover:text-text-light-headerLight dark:border-neutral-800 dark:text-text-dark-headerDark dark:hover:border-neutral-600 dark:hover:text-text-dark-header md:w-auto md:px-2"
+            className="group flex h-8 w-8 items-center justify-center gap-1 rounded-lg border border-line-light text-text-light-body transition duration-500 hover:border-neutral-300 hover:text-text-light-headerLight dark:border-neutral-800 dark:text-text-dark-headerDark dark:hover:border-neutral-600 dark:hover:text-text-dark-header md:w-auto md:px-2"
           >
             <MagnifyingGlassIcon className="h-5 w-5 md:hidden" />
             <kbd className="hidden h-5 w-5 items-center justify-center rounded bg-stone-200 dark:bg-stone-800/80 md:flex">
@@ -231,7 +231,7 @@ export default function Header() {
                         className={clsx(
                           "rounded-md px-4 py-2 transition-colors",
                           pathname === link.href
-                            ? "bg-gray-200 font-medium dark:bg-stone-800/80"
+                            ? "bg-surface-light font-medium dark:bg-stone-800/80"
                             : "font-normal",
                         )}
                         onClick={() => {

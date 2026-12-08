@@ -14,12 +14,20 @@ import {
   SunIcon,
   UserIcon,
 } from "@heroicons/react/24/outline";
-import { Calculator, CalendarClock, Fish, Snowflake } from "lucide-react";
+import {
+  Calculator,
+  CalendarClock,
+  Fish,
+  Send,
+  Snowflake,
+  Sparkles,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 import { FaXTwitter } from "react-icons/fa6";
 import { IoLogoGithub, IoLogoLinkedin } from "react-icons/io5";
 
 import { SOCIALS } from "@/content/socials";
+import { summonVisitor, type Visitor } from "@/lib/visitors";
 import { useSnowfall } from "@/lib/useSnowfall";
 import { useZen } from "@/lib/useZen";
 import { cn } from "@/utils/cn";
@@ -196,6 +204,13 @@ export default function CommandPalette({
       close();
     };
 
+    // The little guy lives on the homepage; head there if we're elsewhere
+    const summon = (kind: Visitor) => {
+      close();
+      if (window.location.pathname !== "/") router.push("/");
+      summonVisitor(kind);
+    };
+
     const openExternal = (url: string) => () => {
       window.open(url, "_blank", "noopener,noreferrer");
       close();
@@ -305,6 +320,22 @@ export default function CommandPalette({
           toggleSnow();
           close();
         },
+      },
+      {
+        id: "paper-plane",
+        label: "Throw a paper airplane",
+        section: "General",
+        keywords: ["paper", "plane", "airplane", "aeroplane", "throw", "fly"],
+        icon: <Send className="h-5 w-5" />,
+        perform: () => summon("plane"),
+      },
+      {
+        id: "shooting-star",
+        label: "Wish on a shooting star",
+        section: "General",
+        keywords: ["shooting", "star", "meteor", "wish", "night", "sky"],
+        icon: <Sparkles className="h-5 w-5" />,
+        perform: () => summon("star"),
       },
       {
         id: "toggle-zen",

@@ -188,3 +188,22 @@
 
 @layer base {
 }
+
+/* The little me on the line under my name blinks now and then. The rest of
+   his motion is driven from SittingMe. */
+@keyframes sitting-me-blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sitting-me-eyes {
+    animation: sitting-me-blink 4.5s infinite;
+  }
+}

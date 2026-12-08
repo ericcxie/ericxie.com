@@ -84,7 +84,7 @@ export const CursorTag = ({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
                   transition={{ duration: 0.15 }}
-                  className="block origin-top-left whitespace-nowrap rounded-md border border-neutral-200 bg-white px-1.5 py-0.5 font-mono text-[11px] text-text-light-headerLight shadow-sm dark:border-neutral-800 dark:bg-neutral-900 dark:text-text-dark-body"
+                  className="block origin-top-left whitespace-nowrap rounded-md border border-line-light bg-white px-1.5 py-0.5 font-mono text-[11px] text-text-light-headerLight shadow-sm dark:border-neutral-800 dark:bg-neutral-900 dark:text-text-dark-body"
                 >
                   {label}
                 </motion.span>

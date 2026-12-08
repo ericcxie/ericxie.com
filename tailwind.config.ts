@@ -71,8 +71,11 @@ module.exports = {
       colors: {
         background: {
           dark: "#0C0C0C",
-          light: "#FCFCFC",
+          light: "#FDFDFC",
         },
+        // Light mode follows benji.org: #111 text, 42% black for everything secondary
+        line: { light: "#EBEBEA" },
+        surface: { light: "#F4F4F3" },
         text: {
           dark: {
             header: "#E5E5EF",
@@ -80,9 +83,9 @@ module.exports = {
             body: "#E5E5E5",
           },
           light: {
-            header: "#0D0D0B",
-            headerLight: "#363636",
-            body: "#6D6D6D",
+            header: "#111111",
+            headerLight: "#111111",
+            body: "#939392",
           },
         },
       },

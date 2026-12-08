@@ -5,7 +5,7 @@ import { getAllPosts } from "@/lib/blogs";
 export default function LatestPosts() {
   return (
     <div>
-      <SectionHeader title="Writing" href="/writing" className="mb-4" />
+      <SectionHeader title="Writing" href="/writing" />
       <PostList posts={getAllPosts()} />
     </div>
   );

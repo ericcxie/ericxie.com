@@ -291,7 +291,7 @@ export default function PlacesGlobe({ places }: { places: Place[] }) {
       <div
         ref={wrapRef}
         data-snow
-        className="group relative w-full cursor-grab touch-pan-y select-none overflow-hidden rounded-2xl border border-neutral-200 active:cursor-grabbing dark:border-neutral-800"
+        className="group relative w-full cursor-grab touch-pan-y select-none overflow-hidden rounded-2xl border border-line-light active:cursor-grabbing dark:border-neutral-800"
         style={{ aspectRatio: "1 / 1", maxHeight: MAX_HEIGHT }}
       >
         <canvas
@@ -322,7 +322,7 @@ export default function PlacesGlobe({ places }: { places: Place[] }) {
               </button>
             </CursorTag>
           ))}
-        <div className="absolute bottom-3 right-3 z-10 flex flex-col overflow-hidden rounded-lg border border-neutral-200 bg-background-light/80 opacity-0 backdrop-blur transition-opacity duration-200 focus-within:opacity-100 group-hover:opacity-100 dark:border-neutral-800 dark:bg-background-dark/80">
+        <div className="absolute bottom-3 right-3 z-10 flex flex-col overflow-hidden rounded-lg border border-line-light bg-background-light/80 opacity-0 backdrop-blur transition-opacity duration-200 focus-within:opacity-100 group-hover:opacity-100 dark:border-neutral-800 dark:bg-background-dark/80">
           {[
             { label: "Zoom in", factor: 1.6, Icon: Plus },
             { label: "Zoom out", factor: 1 / 1.6, Icon: Minus },
@@ -332,7 +332,7 @@ export default function PlacesGlobe({ places }: { places: Place[] }) {
               type="button"
               aria-label={label}
               onClick={() => zoomByRef.current(factor)}
-              className="flex h-8 w-8 items-center justify-center text-text-light-body transition-colors first:border-b first:border-neutral-200 hover:text-text-light-header dark:text-text-dark-headerDark dark:first:border-neutral-800 dark:hover:text-white"
+              className="flex h-8 w-8 items-center justify-center text-text-light-body transition-colors first:border-b first:border-line-light hover:text-text-light-header dark:text-text-dark-headerDark dark:first:border-neutral-800 dark:hover:text-white"
             >
               <Icon className="h-4 w-4" strokeWidth={1.5} />
             </button>

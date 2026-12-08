@@ -10,7 +10,7 @@ export const NotFoundFigure = () => {
   return (
     <div
       data-snow
-      className="relative overflow-hidden rounded-2xl border border-neutral-200 dark:border-neutral-800"
+      className="relative overflow-hidden rounded-2xl border border-line-light dark:border-neutral-800"
     >
       <Plug
         label="A plug that can't reach its socket"
