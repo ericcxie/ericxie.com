@@ -1575,8 +1575,20 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     };
 
     // The row of links: where it belongs, measured once I'm up
-    type Geom = { home: number; scale: number; right: number; end: number };
+    type Geom = { home: number; scale: number; end: number };
     let geom: Geom | null = null;
+    // Cut each link in the row off at `end` (px from the viewport's left),
+    // or uncut them all
+    const clipLinks = (el: HTMLElement, end: number | null) => {
+      el.querySelectorAll<HTMLElement>("a, button").forEach((link) => {
+        if (end === null) {
+          link.style.clipPath = "";
+          return;
+        }
+        const past = Math.max(0, link.getBoundingClientRect().right - end);
+        link.style.clipPath = `inset(-1em ${f(past)}px -1em -1em)`;
+      });
+    };
     let steps: Step[] = [];
     let haulEnd = 0;
     let rowSeen = false;
@@ -1587,12 +1599,11 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       const scale = box.width / LINE_END;
       if (!el || !scale) return null;
       el.style.transform = "";
-      el.style.clipPath = "";
+      clipLinks(el, null);
       const r = el.getBoundingClientRect();
       return {
         home: (r.left - box.left) / scale,
         scale,
-        right: r.right,
         end: box.right,
       };
     };
@@ -1602,14 +1613,14 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       shown.current?.();
     };
     // Slide the row so its left edge is at `left`, hiding whatever is still
-    // past the end of the line
+    // past the end of the line. Each link is cut on its own, so a bubble
+    // over one (Email's "Copied") stays whole.
     const moveRow = (left: number) => {
       const el = row?.current;
       if (!el || !geom) return;
       const dx = (left - geom.home) * geom.scale;
-      const past = Math.max(0, geom.right + dx - geom.end);
       el.style.transform = `translate(${f(dx)}px, 0)`;
-      el.style.clipPath = `inset(-1em ${f(past)}px -1em -1em)`;
+      clipLinks(el, geom.end);
       showRow();
     };
     const settleRow = () => {
@@ -1618,7 +1629,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       const el = row?.current;
       if (el) {
         el.style.transform = "";
-        el.style.clipPath = "";
+        clipLinks(el, null);
       }
       showRow();
     };
