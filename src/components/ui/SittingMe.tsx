@@ -2542,7 +2542,7 @@ const between = ([lo, hi]: Pt) => lo + Math.random() * (hi - lo);
 // nod off, chin on my chest, breathing slowly, z's floating up. Now and
 // then my head dips lower and jerks back up. A click or a scroll wakes me:
 // I jolt awake looking right at you, blink, and get back to swinging my legs.
-const NAP_AFTER_MS = 30000;
+const NAP_AFTER_MS = 90000;
 const YAWN = withHands({ ...SEATED_LEGS, lean: -6 }, [19, -14], [15, -15]);
 const SLUMP = pose({
   ...SEATED_LEGS,
@@ -2565,7 +2565,7 @@ const BREATH_MS = 3200;
 const NOD_EVERY_MS = 7000;
 const WAKE_MS = 2400;
 // Left alone, I sleep for a while and wake up by myself, slowly
-const SLEEP_FOR: Pt = [30000, 90000];
+const SLEEP_FOR: Pt = [15000, 35000];
 const STIR_MS = 3000;
 // Nodding off and asleep, `ms` after I start; from however I was sitting
 type Napping = { pose: Pose; look: Look; swing: number; zs: boolean };
@@ -2680,8 +2680,8 @@ const SIT_EVERY: Pt = [6000, 12000];
 // How far off I notice your cursor, away from home
 const AWAY_LOOK_PX = 220;
 const LEAVE_MS = 350;
-const AWAY_NAP_AFTER_MS = 25000;
-const AWAY_SLEEP_FOR: Pt = [12000, 25000];
+const AWAY_NAP_AFTER_MS = 60000;
+const AWAY_SLEEP_FOR: Pt = [8000, 15000];
 const HOME_AFTER_MS = 60000;
 const VISIT_EVERY_MS: Pt = [30000, 45000];
 const isNight = () => {
@@ -4748,7 +4748,7 @@ export const SittingMe = ({
       }
 
       if (a.mode === "sit") {
-        if (out > AWAY_NAP_AFTER_MS && r < 0.25) {
+        if (out > AWAY_NAP_AFTER_MS && r < 0.1) {
           a.nap = {
             start: now,
             from: shownPose,
