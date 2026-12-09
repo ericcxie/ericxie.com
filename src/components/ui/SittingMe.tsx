@@ -2565,7 +2565,7 @@ const BREATH_MS = 3200;
 const NOD_EVERY_MS = 7000;
 const WAKE_MS = 2400;
 // Left alone, I sleep for a while and wake up by myself, slowly
-const SLEEP_FOR: Pt = [15000, 35000];
+const SLEEP_FOR: Pt = [8000, 15000];
 const STIR_MS = 3000;
 // Nodding off and asleep, `ms` after I start; from however I was sitting
 type Napping = { pose: Pose; look: Look; swing: number; zs: boolean };
@@ -2681,7 +2681,7 @@ const SIT_EVERY: Pt = [6000, 12000];
 const AWAY_LOOK_PX = 220;
 const LEAVE_MS = 350;
 const AWAY_NAP_AFTER_MS = 60000;
-const AWAY_SLEEP_FOR: Pt = [8000, 15000];
+const AWAY_SLEEP_FOR: Pt = [5000, 10000];
 const HOME_AFTER_MS = 60000;
 const VISIT_EVERY_MS: Pt = [30000, 45000];
 const isNight = () => {
