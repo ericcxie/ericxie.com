@@ -170,10 +170,25 @@
   opacity: 0.3;
 }
 
-.place-marker:hover::after,
 .place-marker:focus-visible::after {
   scale: 1.25;
   opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .place-marker:hover::after {
+    scale: 1.25;
+    opacity: 0.6;
+  }
+}
+
+/* Fingers need a bigger target than the dot */
+@media (pointer: coarse) {
+  .place-marker {
+    width: 36px;
+    height: 36px;
+    margin: -18px;
+  }
 }
 
 .place-marker:hover,

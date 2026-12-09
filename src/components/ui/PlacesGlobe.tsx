@@ -211,9 +211,13 @@ export default function PlacesGlobe({ places }: { places: Place[] }) {
       setZoom(zoom * Math.exp(-e.deltaY * 0.01));
     };
 
-    // Drag to turn the globe (vertical swipes still scroll the page);
-    // two fingers pinch to zoom
+    // Drag to turn the globe; two fingers pinch to zoom. A finger has to
+    // say which way it's going first: sideways turns the globe, up or down
+    // is left to the browser to scroll the page (the panel is pan-y), so the
+    // globe doesn't tilt under a page scroll.
     let dragging = false;
+    let deciding = false;
+    let downAt: [number, number] = [0, 0];
     let from: [number, number] = [0, 0];
     const touches = new Map<number, [number, number]>();
     let pinch: { distance: number; zoom: number } | null = null;
@@ -230,8 +234,12 @@ export default function PlacesGlobe({ places }: { places: Place[] }) {
         pinch = { distance: spread(), zoom };
         return;
       }
-      dragging = true;
       from = [e.clientX, e.clientY];
+      downAt = from;
+      // Stop spinning under a finger as soon as it lands
+      resumeAt = Infinity;
+      if (e.pointerType === "touch") deciding = true;
+      else dragging = true;
     };
     const onMove = (e: PointerEvent) => {
       if (touches.has(e.pointerId))
@@ -239,6 +247,15 @@ export default function PlacesGlobe({ places }: { places: Place[] }) {
       if (pinch && touches.size === 2) {
         setZoom(pinch.zoom * (spread() / pinch.distance));
         return;
+      }
+      if (deciding) {
+        const dx = e.clientX - downAt[0];
+        const dy = e.clientY - downAt[1];
+        if (Math.hypot(dx, dy) < 8) return;
+        deciding = false;
+        // Up or down: a page scroll, not mine
+        if (Math.abs(dy) > Math.abs(dx)) return;
+        dragging = true;
       }
       if (!dragging) return;
       const [l, p] = projection.rotate();
@@ -254,6 +271,7 @@ export default function PlacesGlobe({ places }: { places: Place[] }) {
       touches.delete(e.pointerId);
       if (touches.size < 2) pinch = null;
       dragging = false;
+      deciding = false;
       resumeAt = performance.now() + RESUME_AFTER_MS;
     };
     wrap.addEventListener("pointerdown", onDown);
@@ -312,8 +330,14 @@ export default function PlacesGlobe({ places }: { places: Place[] }) {
               type="button"
               className="place-marker absolute left-0 top-0"
               aria-label={`Photos from ${place.location}`}
-              onPointerEnter={() => setHovered(i)}
-              onPointerLeave={() => setHovered(null)}
+              // Hover is for mice: on a phone, showing the card on touch
+              // makes Safari treat the tap as a hover and swallow the click
+              onPointerEnter={(e) => {
+                if (e.pointerType === "mouse") setHovered(i);
+              }}
+              onPointerLeave={(e) => {
+                if (e.pointerType === "mouse") setHovered(null);
+              }}
               onFocus={() => setHovered(i)}
               onBlur={() => setHovered(null)}
               onClick={() => setActivePlace(place)}
