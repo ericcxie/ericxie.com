@@ -87,12 +87,12 @@ export default function Header() {
 
   return (
     <header
-      className={`duration-400 sticky top-0 z-50 border-b transition-all md:mt-6 ${
-        // Frosted glass: a thin tint, a soft blur that keeps the colours
-        // behind it vivid, and a faint edge where the glass ends
+      className={`duration-400 sticky top-0 z-50 transition-all md:mt-6 ${
+        // Frosted glass: a thin tint and a soft blur that keeps the colours
+        // behind it vivid
         isScrolled
-          ? "border-black/[0.06] bg-background-light/50 backdrop-blur-[10px] backdrop-saturate-[1.8] dark:border-white/[0.06] dark:bg-background-dark/50"
-          : "border-transparent"
+          ? "bg-background-light/50 backdrop-blur-[10px] backdrop-saturate-[1.8] dark:bg-background-dark/50"
+          : ""
       }`}
     >
       <nav className="mx-auto flex max-w-[700px] items-center justify-between gap-3 px-4 py-3 md:px-6">
