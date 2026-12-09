@@ -283,7 +283,7 @@ export default function UploadPage() {
   return (
     <main className="flex flex-col gap-4">
       <h1
-        className="animate-in font-system text-3xl font-bold"
+        className="animate-in font-medium"
         style={{ "--index": 1 } as React.CSSProperties}
       >
         Upload
@@ -348,9 +348,7 @@ export default function UploadPage() {
                 {/* Metadata */}
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="truncate text-sm font-medium">
-                      {photo.file.name}
-                    </span>
+                    <span className="truncate text-sm">{photo.file.name}</span>
                     {!photo.uploaded && (
                       <button
                         onClick={() => removePhoto(photo.id)}

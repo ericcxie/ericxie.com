@@ -6,13 +6,13 @@ export default function Blog() {
   return (
     <main className="flex flex-col gap-4">
       <h1
-        className="animate-in font-system text-3xl font-bold"
+        className="animate-in font-medium"
         style={{ "--index": 1 } as React.CSSProperties}
       >
         Writing
       </h1>
       <p
-        className="max-w-xl animate-in text-sm text-text-light-headerLight dark:text-text-dark-body md:text-base"
+        className="max-w-xl animate-in text-sm text-text-light-headerLight dark:text-text-dark-body"
         style={{ "--index": 2 } as React.CSSProperties}
       >
         I occasionally write about things that I find interesting.

@@ -32,7 +32,7 @@ const Post = async ({ params }: Params) => {
         Writing
       </Link>
       <div>
-        <h1 className="text-2xl font-bold">{postData.title}</h1>
+        <h1 className="text-2xl font-medium">{postData.title}</h1>
         <p className="mt-1 text-sm text-text-light-body dark:text-text-dark-headerDark">
           {postData.date} · {postData.readingTime} min read
         </p>

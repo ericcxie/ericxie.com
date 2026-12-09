@@ -10,10 +10,8 @@ export const metadata: Metadata = {
 const Custom404 = (): JSX.Element => (
   <div className="flex flex-col gap-2">
     <NotFoundFigure />
-    <h1 className="mt-6 text-3xl font-bold tracking-tight">404</h1>
-    <p>
-      Uh oh! Looks like this page doesn’t exist...
-    </p>
+    <h1 className="mt-6 font-medium">404</h1>
+    <p>Uh oh! Looks like this page doesn’t exist...</p>
     <div className="h-2" />
     <Link href="/" underline>
       Return home

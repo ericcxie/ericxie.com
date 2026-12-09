@@ -12,12 +12,13 @@ import { Libre_Baskerville } from "next/font/google";
 import local from "next/font/local";
 import "./globals.css";
 
-const akkurat = local({
+const regola = local({
   src: [
-    { path: "../../public/fonts/AkkuratPro.ttf", weight: "400" },
-    { path: "../../public/fonts/AkkuratPro-Bold.otf", weight: "700" },
+    // Same split as benji.org: up to 480 renders Regular, heavier renders Medium.
+    { path: "../../public/fonts/RegolaPro-Regular.otf", weight: "100 480" },
+    { path: "../../public/fonts/RegolaPro-Medium.otf", weight: "481 900" },
   ],
-  variable: "--font-akkurat",
+  variable: "--font-regola",
 });
 
 const serif = Libre_Baskerville({
@@ -42,7 +43,7 @@ export default function RootLayout({
     // next-themes sets the theme class on <html> before React hydrates
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${akkurat.className} ${serif.variable} flex min-h-screen flex-col bg-background-light dark:bg-background-dark`}
+        className={`${regola.className} ${serif.variable} flex min-h-screen flex-col bg-background-light text-sm leading-5 tracking-[-0.0064em] text-text-light-header antialiased [font-weight:460] dark:bg-background-dark dark:text-white`}
       >
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           <Header />

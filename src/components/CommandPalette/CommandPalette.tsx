@@ -645,11 +645,11 @@ export default function CommandPalette({
                     ? "Search..."
                     : `Search ${PAGE_TITLES[page].toLowerCase()}...`
                 }
-                className="w-full bg-transparent py-4 text-base text-text-light-header outline-none placeholder:text-text-light-body dark:text-text-dark-header dark:placeholder:text-text-dark-headerDark"
+                className="w-full bg-transparent py-4 text-sm text-text-light-header outline-none placeholder:text-text-light-body dark:text-text-dark-header dark:placeholder:text-text-dark-headerDark"
                 autoComplete="off"
                 spellCheck={false}
               />
-              <kbd className="hidden h-5 shrink-0 items-center justify-center rounded bg-stone-200 px-1.5 text-xs font-medium text-text-light-body dark:bg-stone-800/80 dark:text-text-dark-headerDark sm:flex">
+              <kbd className="hidden h-5 shrink-0 items-center justify-center rounded bg-stone-200 px-1.5 text-xs text-text-light-body dark:bg-stone-800/80 dark:text-text-dark-headerDark sm:flex">
                 Esc
               </kbd>
             </div>
@@ -670,7 +670,7 @@ export default function CommandPalette({
               ) : (
                 sections.map(({ section, items: sectionItems }) => (
                   <div key={section} className="mb-1 last:mb-0">
-                    <div className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-text-light-body dark:text-text-dark-headerDark">
+                    <div className="px-3 pb-1 pt-2 text-xs uppercase tracking-wide text-text-light-body dark:text-text-dark-headerDark">
                       {section}
                     </div>
                     {sectionItems.map((item) => {

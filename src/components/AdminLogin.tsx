@@ -3,7 +3,7 @@
 import type { useAuth } from "@/lib/useAuth";
 
 export const adminButton =
-  "rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200";
+  "rounded-lg bg-neutral-900 px-4 py-2 text-sm text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200";
 
 // What the admin pages show until the password checks out: a loading line
 // while a saved password is verified, then the password form
@@ -26,7 +26,7 @@ export default function AdminLogin({
   return (
     <main className="flex flex-col gap-4">
       <h1
-        className="animate-in font-system text-3xl font-bold"
+        className="animate-in font-medium"
         style={{ "--index": 1 } as React.CSSProperties}
       >
         {title}

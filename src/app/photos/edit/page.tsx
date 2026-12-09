@@ -130,7 +130,7 @@ export default function PhotosEditPage() {
     <main className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1
-          className="animate-in font-system text-3xl font-bold"
+          className="animate-in font-medium"
           style={{ "--index": 1 } as React.CSSProperties}
         >
           Edit Photos
@@ -177,9 +177,7 @@ export default function PhotosEditPage() {
 
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="truncate text-sm font-medium">
-                    {photo.filename}
-                  </span>
+                  <span className="truncate text-sm">{photo.filename}</span>
                   <div className="ml-2 flex flex-shrink-0 gap-2">
                     {!isDeleted && editingFilename !== photo.filename && (
                       <button
@@ -219,7 +217,7 @@ export default function PhotosEditPage() {
                       <button
                         onClick={applyEdit}
                         disabled={!canApply}
-                        className="self-start text-xs font-medium text-neutral-700 hover:text-neutral-900 disabled:opacity-50 dark:text-neutral-300 dark:hover:text-neutral-100"
+                        className="self-start text-xs text-neutral-700 hover:text-neutral-900 disabled:opacity-50 dark:text-neutral-300 dark:hover:text-neutral-100"
                       >
                         Apply
                       </button>

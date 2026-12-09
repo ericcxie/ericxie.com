@@ -358,8 +358,7 @@ export default function BlogEditPage() {
 
   const inputClass =
     "w-full rounded-lg border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:focus:border-neutral-500";
-  const labelClass =
-    "text-xs font-medium text-neutral-500 dark:text-neutral-400";
+  const labelClass = "text-xs text-neutral-500 dark:text-neutral-400";
   const toolbar = [
     [
       {
@@ -438,7 +437,7 @@ export default function BlogEditPage() {
   ];
 
   const toolbarBtnClass =
-    "rounded px-2 py-1 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700";
+    "rounded px-2 py-1 text-sm text-neutral-700 transition-colors hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700";
 
   if (!authenticated) return <AdminLogin title="Edit Blog" auth={auth} />;
 
@@ -446,7 +445,7 @@ export default function BlogEditPage() {
   if (loading && view === "list") {
     return (
       <main className="flex flex-col gap-4">
-        <h1 className="animate-in font-system text-3xl font-bold">Edit Blog</h1>
+        <h1 className="animate-in font-medium">Edit Blog</h1>
         <p className="text-sm text-neutral-500">Loading...</p>
       </main>
     );
@@ -469,9 +468,7 @@ export default function BlogEditPage() {
             &larr; Back to posts
           </button>
           <div className="flex items-center justify-between">
-            <h1 className="font-system text-3xl font-bold">
-              {isNew ? "New Post" : "Edit Post"}
-            </h1>
+            <h1 className="font-medium">{isNew ? "New Post" : "Edit Post"}</h1>
             <button
               onClick={savePost}
               disabled={saving || !hasChanges()}
@@ -568,7 +565,7 @@ export default function BlogEditPage() {
                 type="button"
                 onClick={() => setEditorTab(tab)}
                 className={
-                  "px-4 py-2 text-sm font-medium capitalize transition-colors " +
+                  "px-4 py-2 text-sm capitalize transition-colors " +
                   (editorTab === tab
                     ? "border-b-2 border-neutral-900 text-neutral-900 dark:border-neutral-100 dark:text-neutral-100"
                     : "text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300")
@@ -672,7 +669,7 @@ export default function BlogEditPage() {
     <main className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <h1
-          className="animate-in font-system text-3xl font-bold"
+          className="animate-in font-medium"
           style={{ "--index": 1 } as React.CSSProperties}
         >
           Edit Blog
@@ -699,7 +696,7 @@ export default function BlogEditPage() {
               className="flex items-center justify-between rounded-lg border border-neutral-200 px-4 py-3 dark:border-neutral-800"
             >
               <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium">{post.title}</span>
+                <span className="text-sm">{post.title}</span>
                 <span className="text-xs text-neutral-500">
                   {post.category} &middot; {post.date}
                 </span>

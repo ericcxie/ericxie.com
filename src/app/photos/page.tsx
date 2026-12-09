@@ -12,7 +12,7 @@ export default function Photos() {
   return (
     <main className="flex flex-col gap-4">
       <h1
-        className="animate-in font-system text-3xl font-bold"
+        className="animate-in font-medium"
         style={{ "--index": 1 } as React.CSSProperties}
       >
         Photos

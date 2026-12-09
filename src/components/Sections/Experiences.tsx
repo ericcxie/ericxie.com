@@ -15,7 +15,7 @@ export default function Experiences() {
     <div className="space-y-10">
       {lists.map(({ title, items }) => (
         <div key={title}>
-          <h1 className="mb-3 text-sm text-text-light-body dark:text-text-dark-headerDark md:text-[15px]">
+          <h1 className="mb-3 text-[15px] text-text-light-body dark:text-text-dark-headerDark">
             {title}
           </h1>
           <ul className="animated-list -my-2.5">
@@ -28,7 +28,7 @@ export default function Experiences() {
         </div>
       ))}
       <div>
-        <h1 className="mb-3 text-sm text-text-light-body dark:text-text-dark-headerDark md:text-[15px]">
+        <h1 className="mb-3 text-[15px] text-text-light-body dark:text-text-dark-headerDark">
           School
         </h1>
         {schoolItems.map((item, index) => (

@@ -31,16 +31,16 @@
 }
 
 .post {
-  @apply flex flex-col gap-4 text-[15px] leading-relaxed;
+  @apply flex flex-col gap-4 text-sm leading-5;
 }
 
 .post > h1 {
-  @apply mt-4 text-lg font-semibold tracking-tight text-text-light-header dark:text-white;
+  @apply mt-4 font-medium text-text-light-header dark:text-white;
 }
 
 .post > h2,
 .post > h3 {
-  @apply mt-2 text-base font-semibold tracking-tight text-text-light-header dark:text-white;
+  @apply mt-2 font-medium text-text-light-header dark:text-white;
 }
 
 .post a {

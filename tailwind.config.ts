@@ -64,7 +64,7 @@ module.exports = {
         },
       },
       fontFamily: {
-        akkurat: ["var(--font-akkurat)", "sans-serif"],
+        regola: ["var(--font-regola)", "sans-serif"],
         system: ["-apple-system", "sans-serif"],
         serif: ["var(--font-serif)", "serif"],
       },

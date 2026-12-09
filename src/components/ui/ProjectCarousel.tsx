@@ -49,8 +49,8 @@ export default function ProjectCarousel({
                   showRead={false}
                   className="group-hover:border-neutral-400 dark:group-hover:border-neutral-600"
                 />
-                <div className="mt-3 text-sm md:text-base">
-                  <h2 className="font-bold text-text-light-header dark:text-white">
+                <div className="mt-3 text-sm">
+                  <h2 className="text-text-light-header dark:text-white">
                     {project.title}
                   </h2>
                   <p className="truncate text-text-light-body dark:text-text-dark-headerDark">

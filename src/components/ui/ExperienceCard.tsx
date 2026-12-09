@@ -59,7 +59,7 @@ export const ExperienceCard = ({
           />
         </div>
         <div className="ml-3 flex h-9 flex-grow flex-col justify-between">
-          <span className="text-[15px] font-bold leading-[18px] text-text-light-header dark:text-text-dark-header">
+          <span className="text-sm text-text-light-header dark:text-text-dark-header">
             {item.company}
             {item.present && (
               <span className="ml-1 rounded-lg bg-surface-light px-1.5 pb-0.5 pt-1 text-xs font-normal text-text-light-body dark:bg-[#252525] dark:text-text-dark-headerDark">
@@ -72,11 +72,11 @@ export const ExperienceCard = ({
               </span>
             )}
           </span>
-          <span className="text-[13px] leading-4 text-text-light-body dark:text-text-dark-headerDark">
+          <span className="text-sm text-text-light-body dark:text-text-dark-headerDark">
             {item.position}
           </span>
         </div>
-        <span className="text-[13px] text-text-light-body dark:text-text-dark-headerDark md:text-sm">
+        <span className="text-sm text-text-light-body dark:text-text-dark-headerDark">
           {formatYears(item.date)}
         </span>
       </div>

@@ -53,7 +53,7 @@ const Row = ({
 }) => (
   <div className="grid gap-1.5 md:grid-cols-[120px_1fr] md:gap-8">
     <h2 className={`text-sm ${muted}`}>{label}</h2>
-    <div className="text-sm leading-relaxed text-text-light-headerLight dark:text-text-dark-body">
+    <div className="text-sm leading-5 text-text-light-headerLight dark:text-text-dark-body">
       {children}
     </div>
   </div>
@@ -74,7 +74,7 @@ const Project = async ({ params }: Params) => {
       </Link>
 
       <div>
-        <h1 className="text-2xl font-bold">{project.title}</h1>
+        <h1 className="text-2xl font-medium">{project.title}</h1>
         <p className={`mt-1 text-sm ${muted}`}>
           {project.company} · {project.role} · {project.timeline}
         </p>

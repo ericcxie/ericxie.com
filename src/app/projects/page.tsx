@@ -14,13 +14,13 @@ export default function Projects() {
   return (
     <main className="flex flex-col gap-4">
       <h1
-        className="animate-in font-system text-3xl font-bold"
+        className="animate-in font-medium"
         style={{ "--index": 1 } as React.CSSProperties}
       >
         Projects
       </h1>
       <p
-        className="max-w-xl animate-in text-sm text-text-light-headerLight dark:text-text-dark-body md:text-base"
+        className="max-w-xl animate-in text-sm text-text-light-headerLight dark:text-text-dark-body"
         style={{ "--index": 2 } as React.CSSProperties}
       >
         Things I&apos;ve built at work and in the community.
@@ -43,9 +43,9 @@ export default function Projects() {
             />
             <div className="mt-3">
               <div className="flex items-baseline justify-between gap-2">
-                <h2 className="font-bold text-text-light-header dark:text-white">
+                <h2 className="text-text-light-header dark:text-white">
                   {project.title}
-                  <span className="ml-2 font-normal text-text-light-body dark:text-text-dark-headerDark">
+                  <span className="ml-2 text-text-light-body dark:text-text-dark-headerDark">
                     {project.company}
                   </span>
                 </h2>

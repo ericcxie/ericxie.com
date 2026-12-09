@@ -25,12 +25,8 @@ export default function Footer() {
     >
       <div className="mx-auto flex max-w-[700px] items-center justify-between px-6 text-center md:flex-row md:px-6">
         <div className="flex flex-col justify-start text-start">
-          <p className="text-xs md:text-sm">
-            Last updated: {lastUpdatedFormatted}
-          </p>
-          <p className="text-xs md:text-sm">
-            © {new Date().getFullYear()} Eric Xie.
-          </p>
+          <p className="text-sm">Last updated: {lastUpdatedFormatted}</p>
+          <p className="text-sm">© {new Date().getFullYear()} Eric Xie.</p>
         </div>
         <div className="flex justify-end gap-1">
           {links.map(({ href, label, Icon }) => (

@@ -43,7 +43,7 @@ export default function Current() {
 
   return (
     <>
-      <h1 className="mb-3 text-sm text-text-light-body dark:text-text-dark-headerDark md:text-[15px]">
+      <h1 className="mb-3 text-[15px] text-text-light-body dark:text-text-dark-headerDark">
         Places
       </h1>
       <PlacesGlobe places={places} />

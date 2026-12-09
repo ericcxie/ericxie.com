@@ -14,7 +14,7 @@ export default function SectionHeader({
 }) {
   return (
     <div className={cn("mb-3 flex items-baseline justify-between", className)}>
-      <h1 className="text-sm text-text-light-body dark:text-text-dark-headerDark md:text-[15px]">
+      <h1 className="text-[15px] text-text-light-body dark:text-text-dark-headerDark">
         {title}
       </h1>
       <Link

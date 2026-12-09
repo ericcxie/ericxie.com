@@ -111,7 +111,7 @@ export default function Header() {
             return (
               <Link
                 key={item.href}
-                className={`relative rounded-md px-4 py-1 text-sm no-underline duration-300 ease-in lg:text-base ${dropIn(i, mounted).className} ${
+                className={`relative rounded-md px-4 py-1 text-sm no-underline duration-300 ease-in ${dropIn(i, mounted).className} ${
                   isActive
                     ? "text-text-light-headerLight dark:text-text-dark-header"
                     : "text-text-light-body dark:text-text-dark-headerDark"
@@ -171,7 +171,7 @@ export default function Header() {
             <kbd className="hidden h-5 w-5 items-center justify-center rounded bg-stone-200 dark:bg-stone-800/80 md:flex">
               <Command className="h-3 w-3" strokeWidth={2.5} />
             </kbd>
-            <kbd className="hidden h-5 w-5 items-center justify-center rounded bg-stone-200 text-xs font-medium dark:bg-stone-800/80 md:flex">
+            <kbd className="hidden h-5 w-5 items-center justify-center rounded bg-stone-200 text-xs dark:bg-stone-800/80 md:flex">
               K
             </kbd>
           </button>
@@ -222,7 +222,7 @@ export default function Header() {
                 leaveFrom="opacity-100 scale-100 translate-y-0"
                 leaveTo="opacity-0 scale-95 -translate-y-1"
               >
-                <Popover.Panel className="absolute right-0 z-10 mt-2 w-40 origin-top-right overflow-auto rounded-xl border border-neutral-400 bg-background-light p-2 text-base shadow-lg focus:outline-none dark:bg-background-dark sm:text-sm">
+                <Popover.Panel className="absolute right-0 z-10 mt-2 w-40 origin-top-right overflow-auto rounded-xl border border-neutral-400 bg-background-light p-2 text-sm shadow-lg focus:outline-none dark:bg-background-dark">
                   <div className="grid">
                     {links.map((link) => (
                       <Link
