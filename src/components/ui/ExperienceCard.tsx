@@ -39,7 +39,11 @@ export const ExperienceCard = ({
       className={cn("block", className)}
     >
       <div className="flex items-center justify-between">
-        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-line-light bg-surface-light text-text-light-body dark:border-neutral-800 dark:bg-[#1a1a1a] dark:text-neutral-400">
+        {/* The little guy can sit on the logo */}
+        <div
+          data-perch="tile"
+          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-line-light bg-surface-light text-text-light-body dark:border-neutral-800 dark:bg-[#1a1a1a] dark:text-neutral-400"
+        >
           {/* The logo file is used as a mask, so it renders as a silhouette in the text colour */}
           <span
             role="img"

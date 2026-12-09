@@ -1383,6 +1383,8 @@ type Walk = {
   floor: number;
   landing: { card: Span; walk: Span };
   next: { card: Span; walk: Span } | null;
+  // Whether I'll jump down to the work section at the end, not climb back
+  down: boolean;
 };
 // Poking a drawing: which card (0 is the landing, 1 the next) and where on
 // it, as fractions of its width and height
@@ -1434,6 +1436,85 @@ const mixFront = (a: Front, b: Front, u: number): Front => {
   );
 };
 
+// Picked up and dropped. Held up by one hand under your cursor, the other
+// arm and my legs dangling and kicking a little; arms and legs everywhere as I fall; and
+// a squat as I land, front-on.
+// Where my hand is when I'm held, in the front body's own units, and how
+// far I hang over to get my middle under it
+const HELD_GRIP: Pt = [8.4, -16.2];
+const HELD_LEAN = 10.5;
+const held = (k: number): Front => {
+  const a = Math.sin(k);
+  const b = Math.sin(k + 2.2);
+  return {
+    ty: -21.4,
+    tilt: 0,
+    head: "front",
+    hand: [
+      [8.4, -16.2],
+      [21.4 + 0.6 * b, 17.4],
+    ],
+    elb: [
+      [9.2, -7.6],
+      [20.4 + 0.3 * b, 9],
+    ],
+    knee: [
+      [12.7 + 0.4 * a, 27.4 - Math.max(0, a)],
+      [18.1 + 0.4 * b, 27.4 - Math.max(0, b)],
+    ],
+    ank: [
+      [13.2 + 0.9 * a, 39 - 1.8 * Math.max(0, a)],
+      [17.5 + 0.9 * b, 39 - 1.8 * Math.max(0, b)],
+    ],
+  };
+};
+const flailing = (k: number): Front => {
+  const s = Math.sin(k);
+  const c = Math.cos(k * 1.3);
+  return {
+    ty: -21.4,
+    tilt: 0,
+    head: "front",
+    hand: [
+      [3.6 + s, -12.6 + 2 * c],
+      [27 - s, -12.6 - 2 * c],
+    ],
+    elb: [
+      [6.5, -4.6 + s],
+      [24.1, -4.6 - s],
+    ],
+    knee: [
+      [11.4 - c, 26.6 + s],
+      [19.2 + c, 26.6 - s],
+    ],
+    ank: [
+      [12.2 + s, 37.4 - c],
+      [18.4 - s, 37.4 + c],
+    ],
+  };
+};
+const SQUAT: Front = {
+  ty: -16.6,
+  tilt: 0,
+  head: "front",
+  hand: [
+    [9.4, 21.6],
+    [21.2, 21.6],
+  ],
+  elb: [
+    [8.6, 13.6],
+    [22, 13.6],
+  ],
+  knee: [
+    [10.4, 30.4],
+    [20.2, 30.4],
+  ],
+  ank: [
+    [12, 38.4],
+    [18.9, 38.4],
+  ],
+};
+
 // Holding the folded ladder down by my side, reaching out to it where it
 // stands, crouching to tap a card, and hopping
 const CARRY = withHands({}, [19, 22]);
@@ -1467,10 +1548,265 @@ const HOP_AIR = withHands(
   [22, 12],
   [9, 13],
 );
+// The folded ladder in my near hand, hanging down
+const carriedLadder = (p: Pose, hip: number, dir: 1 | -1, y = 0): Ladder => {
+  const [hx, hy] = handAt(p);
+  return {
+    x: toBox(hx, hip, dir),
+    top: hy - 2 + y,
+    bottom: hy - 2 + y + FOLDED,
+    alpha: 1,
+  };
+};
+const mixLadder = (a: Ladder, b: Ladder, u: number): Ladder => ({
+  x: a.x + (b.x - a.x) * u,
+  top: a.top + (b.top - a.top) * u,
+  bottom: a.bottom + (b.bottom - a.bottom) * u,
+  alpha: a.alpha + (b.alpha - a.alpha) * u,
+});
 // Three clacks as it unfolds: quick at each, still between
 const clacks = (u: number) => {
   const n = Math.min(2, Math.floor(u * 3));
   return (n + smooth(clamp((u * 3 - n) * 1.6, 0, 1))) / 3;
+};
+
+// Up the ladder at `S`, standing on something at `floor`, onto the line;
+// then the ladder pulled up after me, carried back and put away round the
+// end, and me sat down again. Long climbs go quicker.
+const ladderHome = (S: number, floor: number): Act[] => {
+  const line = LINE_END;
+  const D = floor - line;
+  const beside = S + 9;
+  const fetchAt = HOME - 6;
+  const standing = (bottom: number): Ladder => ({
+    x: S,
+    top: line - ABOVE_LINE,
+    bottom,
+    alpha: 1,
+  });
+  const down = standing(floor);
+  const short = line - ABOVE_LINE + FOLDED;
+  const carried = carriedLadder;
+  const between = mixLadder;
+  const onCard = (o: Partial<Scene>) =>
+    afoot({ y: D, onCards: true, ladder: down, ...o });
+  const climbMs = (D / Math.max(CLIMB_SPEED, D / 6)) * 1000;
+  return [
+    [300, () => onCard({ pose: STAND, hip: S, dir: 1 })],
+    [
+      350,
+      (u) =>
+        afoot({
+          hip: S,
+          front: mixFront(backTo(D), onLadder(D), smooth(u)),
+          ladder: down,
+        }),
+    ],
+    [
+      climbMs,
+      (u) => afoot({ hip: S, front: onLadder(D * (1 - u)), ladder: down }),
+    ],
+    [
+      400,
+      (u) =>
+        afoot({
+          hip: S,
+          front: mixFront(onLadder(0), backTo(0), smooth(u)),
+          ladder: down,
+        }),
+    ],
+    // Step off to the side, and pull it up after me
+    [
+      260,
+      (u) =>
+        afoot({
+          pose: walking(0.25 * u),
+          hip: S + (beside - S) * smooth(u),
+          dir: 1,
+          ladder: down,
+        }),
+    ],
+    [200, () => afoot({ pose: STAND, hip: beside, ladder: down })],
+    [
+      300,
+      (u) =>
+        afoot({
+          pose: mix(STAND, PLANT, smooth(u)),
+          hip: beside,
+          ladder: down,
+        }),
+    ],
+    [
+      900,
+      (u) =>
+        afoot({
+          pose: PLANT,
+          hip: beside,
+          ladder: standing(floor + (short - floor) * smooth(u)),
+          look: { ...DOWNISH, tilt: 18 },
+        }),
+    ],
+    [
+      450,
+      (u) => {
+        const p = mix(PLANT, CARRY, smooth(u));
+        return afoot({
+          pose: p,
+          hip: beside,
+          ladder: between(
+            standing(short),
+            carried(CARRY, beside, -1),
+            smooth(u),
+          ),
+        });
+      },
+    ],
+    // Carry it back, and put it away round the end
+    [
+      200,
+      () =>
+        afoot({
+          pose: CARRY,
+          hip: beside,
+          dir: 1,
+          ladder: carried(CARRY, beside, 1),
+        }),
+    ],
+    [
+      (Math.abs(fetchAt - beside) / STROLL_SPEED) * 1000,
+      (u) => {
+        const p = carrying((Math.abs(fetchAt - beside) / 40) * u);
+        const hip = beside + (fetchAt - beside) * smooth(u);
+        return afoot({
+          pose: p,
+          hip,
+          dir: 1,
+          ladder: carried(p, hip, 1),
+          look: AHEAD,
+        });
+      },
+    ],
+    [
+      600,
+      (u) => {
+        const p = mix(CARRY, REACH_ROUND, smooth(u));
+        const l = carried(p, fetchAt, 1, 14 * smooth(u));
+        return afoot({
+          pose: p,
+          hip: fetchAt,
+          dir: 1,
+          ladder: { ...l, alpha: clamp((1 - u) * 3, 0, 1) },
+        });
+      },
+    ],
+    [
+      400,
+      (u) =>
+        afoot({
+          pose: mix(REACH_ROUND, STAND, smooth(u)),
+          hip: fetchAt,
+          dir: 1,
+        }),
+    ],
+    ...backToSit(fetchAt),
+  ];
+};
+
+// Off somewhere and done exploring: the ladder from behind my back, stood
+// up beside me at `S` and run up to the line, ready to climb
+const ladderUp = (S: number, floor: number): Act[] => {
+  const D = floor - LINE_END;
+  const at = S + 9;
+  const on = (o: Partial<Scene>) => afoot({ y: D, ...o });
+  const stood = (top: number): Ladder => ({
+    x: S,
+    top,
+    bottom: floor,
+    alpha: 1,
+  });
+  return [
+    [300, () => on({ pose: STAND, hip: at, dir: 1 })],
+    [
+      450,
+      (u) => on({ pose: mix(STAND, REACH_ROUND, smooth(u)), hip: at, dir: 1 }),
+    ],
+    [
+      650,
+      (u) => {
+        const p = mix(REACH_ROUND, PULL_UP, smooth(u));
+        const l = carriedLadder(p, at, 1, D + 14 * (1 - smooth(u)));
+        return on({
+          pose: p,
+          hip: at,
+          dir: 1,
+          ladder: { ...l, alpha: clamp(u * 3, 0, 1) },
+        });
+      },
+    ],
+    [
+      350,
+      (u) => {
+        const p = mix(PULL_UP, CARRY, smooth(u));
+        return on({
+          pose: p,
+          hip: at,
+          dir: 1,
+          ladder: carriedLadder(p, at, 1, D),
+        });
+      },
+    ],
+    [
+      200,
+      () =>
+        on({ pose: CARRY, hip: at, ladder: carriedLadder(CARRY, at, -1, D) }),
+    ],
+    [
+      500,
+      (u) =>
+        on({
+          pose: mix(CARRY, PLANT, smooth(u)),
+          hip: at,
+          ladder: mixLadder(
+            carriedLadder(CARRY, at, -1, D),
+            stood(floor - FOLDED),
+            smooth(u),
+          ),
+          look: DOWNISH,
+        }),
+    ],
+    [
+      1400,
+      (u) =>
+        on({
+          pose: PLANT,
+          hip: at,
+          ladder: stood(
+            floor -
+              FOLDED +
+              (LINE_END - ABOVE_LINE - floor + FOLDED) * clacks(u),
+          ),
+          look: { view: "ahead", tilt: -14, ex: 0.2, ey: -0.4 },
+        }),
+    ],
+    [
+      300,
+      (u) =>
+        on({
+          pose: mix(PLANT, STAND, smooth(u)),
+          hip: at,
+          ladder: stood(LINE_END - ABOVE_LINE),
+        }),
+    ],
+    [
+      260,
+      (u) =>
+        on({
+          pose: walking(0.25 * u),
+          hip: at + (S - at) * smooth(u),
+          ladder: stood(LINE_END - ABOVE_LINE),
+        }),
+    ],
+  ];
 };
 
 const planExplore = (w: Walk): Act[] => {
@@ -1488,22 +1824,8 @@ const planExplore = (w: Walk): Act[] => {
   });
   const down = standing(w.floor);
   const short = line - ABOVE_LINE + FOLDED;
-  // In my near hand, hanging down
-  const carried = (p: Pose, hip: number, dir: 1 | -1, y = 0): Ladder => {
-    const [hx, hy] = handAt(p);
-    return {
-      x: toBox(hx, hip, dir),
-      top: hy - 2 + y,
-      bottom: hy - 2 + y + FOLDED,
-      alpha: 1,
-    };
-  };
-  const between = (a: Ladder, b: Ladder, u: number): Ladder => ({
-    x: a.x + (b.x - a.x) * u,
-    top: a.top + (b.top - a.top) * u,
-    bottom: a.bottom + (b.bottom - a.bottom) * u,
-    alpha: a.alpha + (b.alpha - a.alpha) * u,
-  });
+  const carried = carriedLadder;
+  const between = mixLadder;
   const onCard = (o: Partial<Scene>) =>
     afoot({ y: D, onCards: true, ladder: down, ...o });
 
@@ -1646,13 +1968,107 @@ const planExplore = (w: Walk): Act[] => {
   const mid = (sp: Span) => (sp[0] + sp[1]) / 2;
   const trip: Act[] = [];
   let at = S;
-  const go = (to: number) => {
-    if (Math.abs(to - at) > 1) trip.push(walkTo(at, to));
+  const go = (to: number, list = trip) => {
+    if (Math.abs(to - at) > 1) list.push(walkTo(at, to));
     at = to;
   };
   // Somewhere on a span, clear of its ends
   const inside = (sp: Span, x: number) => clamp(x, sp[0] + 12, sp[1] - 12);
-  if (B) {
+  if (w.down) {
+    // Pull the ladder down after me and put it away, then off the left
+    // edge of the left-most card, and down to the work section
+    if (!B || Math.random() < 0.6) {
+      const tapAt = inside(A.walk, mid(A.card) - 13.9);
+      go(tapAt + 13.9);
+      trip.push(...poke(0, A.card, tapAt));
+    }
+    go(beside);
+    const folded = w.floor - FOLDED;
+    trip.push(
+      [300, () => onCard({ pose: STAND, hip: beside, look: AHEAD })],
+      [
+        300,
+        (u) => onCard({ pose: mix(STAND, PULL_UP, smooth(u)), hip: beside }),
+      ],
+      [
+        1000,
+        (u) =>
+          onCard({
+            pose: mix(PULL_UP, PLANT, smooth(clamp(u * 1.4 - 0.4, 0, 1))),
+            hip: beside,
+            ladder: {
+              ...down,
+              top: down.top + (folded - down.top) * clacks(u),
+            },
+            look: { ...DOWNISH, tilt: 14 },
+          }),
+      ],
+      [
+        450,
+        (u) =>
+          onCard({
+            pose: mix(PLANT, CARRY, smooth(u)),
+            hip: beside,
+            ladder: between(
+              { ...down, top: folded },
+              carried(CARRY, beside, -1, D),
+              smooth(u),
+            ),
+          }),
+      ],
+      [
+        600,
+        (u) => {
+          const p = mix(CARRY, REACH_ROUND, smooth(u));
+          const l = carried(p, beside, -1, D + 14 * smooth(u));
+          return onCard({
+            pose: p,
+            hip: beside,
+            ladder: { ...l, alpha: clamp((1 - u) * 3, 0, 1) },
+          });
+        },
+      ],
+    );
+    const rest: Act[] = [
+      [
+        400,
+        (u) =>
+          onCard({ pose: mix(REACH_ROUND, STAND, smooth(u)), hip: beside }),
+      ],
+    ];
+    const from = (sp: { card: Span; walk: Span }) =>
+      Math.max(sp.card[0] + 7, sp.walk[0]);
+    let edge = from(A);
+    go(edge, rest);
+    if (B) {
+      const edgeB = B.card[1] - 7;
+      rest.push(...hop(edge, edgeB));
+      at = edgeB;
+      edge = from(B);
+      go(edge, rest);
+    }
+    // A look over the edge, and crouch to jump
+    rest.push(
+      [
+        900,
+        () => onCard({ pose: STAND, hip: edge, dir: -1, look: AT_MY_FEET }),
+      ],
+      [
+        280,
+        (u) =>
+          onCard({
+            pose: mix(STAND, HOP_CROUCH, smooth(u)),
+            hip: edge,
+            dir: -1,
+            look: DOWNISH,
+          }),
+      ],
+    );
+    // The ladder's gone by now
+    trip.push(
+      ...rest.map(([ms, fn]): Act => [ms, (u) => ({ ...fn(u), ladder: null })]),
+    );
+  } else if (B) {
     let poked = false;
     if (Math.random() < 0.5) {
       const tapAt = inside(A.walk, mid(A.card) - 13.9);
@@ -1691,6 +2107,7 @@ const planExplore = (w: Walk): Act[] => {
   }
 
   const climbMs = (D / CLIMB_SPEED) * 1000;
+  const climbBack = ladderHome(S, w.floor);
   return [
     // Bored; up, and round behind the end of the line for the ladder
     [1200, (u) => seat({ look: u < 0.4 ? AHEAD : DOWNISH })],
@@ -1823,124 +2240,7 @@ const planExplore = (w: Walk): Act[] => {
     // Off the bottom rung, a look along the cards
     [500, () => onCard({ pose: STAND, hip: S, look: AHEAD })],
     ...trip,
-    // Back up
-    [300, () => onCard({ pose: STAND, hip: S, dir: 1 })],
-    [
-      350,
-      (u) =>
-        afoot({
-          hip: S,
-          front: mixFront(backTo(D), onLadder(D), smooth(u)),
-          ladder: down,
-        }),
-    ],
-    [
-      climbMs,
-      (u) => afoot({ hip: S, front: onLadder(D * (1 - u)), ladder: down }),
-    ],
-    [
-      400,
-      (u) =>
-        afoot({
-          hip: S,
-          front: mixFront(onLadder(0), backTo(0), smooth(u)),
-          ladder: down,
-        }),
-    ],
-    // Step off to the side, and pull it up after me
-    [
-      260,
-      (u) =>
-        afoot({
-          pose: walking(0.25 * u),
-          hip: S + (beside - S) * smooth(u),
-          dir: 1,
-          ladder: down,
-        }),
-    ],
-    [200, () => afoot({ pose: STAND, hip: beside, ladder: down })],
-    [
-      300,
-      (u) =>
-        afoot({
-          pose: mix(STAND, PLANT, smooth(u)),
-          hip: beside,
-          ladder: down,
-        }),
-    ],
-    [
-      900,
-      (u) =>
-        afoot({
-          pose: PLANT,
-          hip: beside,
-          ladder: standing(w.floor + (short - w.floor) * smooth(u)),
-          look: { ...DOWNISH, tilt: 18 },
-        }),
-    ],
-    [
-      450,
-      (u) => {
-        const p = mix(PLANT, CARRY, smooth(u));
-        return afoot({
-          pose: p,
-          hip: beside,
-          ladder: between(
-            standing(short),
-            carried(CARRY, beside, -1),
-            smooth(u),
-          ),
-        });
-      },
-    ],
-    // Carry it back, and put it away round the end
-    [
-      200,
-      () =>
-        afoot({
-          pose: CARRY,
-          hip: beside,
-          dir: 1,
-          ladder: carried(CARRY, beside, 1),
-        }),
-    ],
-    [
-      (Math.abs(fetchAt - beside) / STROLL_SPEED) * 1000,
-      (u) => {
-        const p = carrying((Math.abs(fetchAt - beside) / 40) * u);
-        const hip = beside + (fetchAt - beside) * smooth(u);
-        return afoot({
-          pose: p,
-          hip,
-          dir: 1,
-          ladder: carried(p, hip, 1),
-          look: AHEAD,
-        });
-      },
-    ],
-    [
-      600,
-      (u) => {
-        const p = mix(CARRY, REACH_ROUND, smooth(u));
-        const l = carried(p, fetchAt, 1, 14 * smooth(u));
-        return afoot({
-          pose: p,
-          hip: fetchAt,
-          dir: 1,
-          ladder: { ...l, alpha: clamp((1 - u) * 3, 0, 1) },
-        });
-      },
-    ],
-    [
-      400,
-      (u) =>
-        afoot({
-          pose: mix(REACH_ROUND, STAND, smooth(u)),
-          hip: fetchAt,
-          dir: 1,
-        }),
-    ],
-    ...backToSit(fetchAt),
+    ...(w.down ? [] : climbBack),
   ];
 };
 
@@ -2349,6 +2649,23 @@ const FIRST_VISIT_MS = 12000;
 const EXPLORE_AFTER_MS = 60000;
 const EXPLORE_EVERY_MS = 180000;
 const EXPLORE_ODDS = 0.2;
+// How often a trip ends with me jumping down to the work section
+const DOWN_ODDS = 0.4;
+// Falling, in px a second (squared)
+const GRAVITY = 2600;
+const MAX_FALL = 1500;
+// Out of sight this long on a perch, and I go home
+const GONE_FROM_PERCH_MS = 1500;
+// Away from home: how often I get up to something, when I might nod off,
+// and when I might head home
+const STAND_EVERY: Pt = [2500, 6000];
+const SIT_EVERY: Pt = [6000, 12000];
+// How far off I notice your cursor, away from home
+const AWAY_LOOK_PX = 220;
+const LEAVE_MS = 350;
+const AWAY_NAP_AFTER_MS = 25000;
+const AWAY_SLEEP_FOR: Pt = [12000, 25000];
+const HOME_AFTER_MS = 60000;
 const VISIT_EVERY_MS: Pt = [30000, 45000];
 const isNight = () => {
   const h = new Date().getHours();
@@ -3173,14 +3490,14 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
 
     // Where the head should look, from where the cursor is
     // Null when there's no cursor near me
-    const lookAt = (p: Pose): Look | null => {
+    const lookAt = (p: Pose, reach = LOOK_PX): Look | null => {
       const ctm = place.getScreenCTM();
       if (!pointer || !ctm) return null;
       const pt = svg.createSVGPoint();
       pt.x = HIP.x + p.hx;
       pt.y = NECK_PIVOT.y - 4 + p.hy;
       const centre = pt.matrixTransform(ctm);
-      if (Math.hypot(pointer.x - centre.x, pointer.y - centre.y) > LOOK_PX)
+      if (Math.hypot(pointer.x - centre.x, pointer.y - centre.y) > reach)
         return null;
       // The cursor in my own coordinates, so "in front" survives the flip
       pt.x = pointer.x;
@@ -3362,6 +3679,14 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       if (!ledge || !scale) return -560;
       return (ledge.getBoundingClientRect().left - box.left) / scale - 30;
     };
+    // The first logo in the work section that's below `y` and on screen
+    const firstTile = (y: number) =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>('[data-perch="tile"]'),
+      ).find((el) => {
+        const t = el.getBoundingClientRect();
+        return t.width > 0 && t.top > y && t.bottom < window.innerHeight - 10;
+      }) ?? null;
     // Exploring: the project cards, held still while I'm down there
     const holdCards = (on: boolean) =>
       window.dispatchEvent(new CustomEvent(CARDS_EVENT, { detail: on }));
@@ -3413,6 +3738,8 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         ladder - spans[i][0] > 30
           ? { card: spans[j], walk: clip(spans[j]) }
           : null;
+      // A logo in the work section below, on screen, to jump down to
+      const tile = firstTile(r.bottom);
       walkStages = [cards[i].stage, next ? cards[j].stage : null];
       walkRef = { el: cards[i].card, left: cards[i].r.left };
       return {
@@ -3420,6 +3747,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         floor: (cards[i].r.top - box.top) / scale - 26,
         landing: { card: spans[i], walk },
         next,
+        down: !!tile && Math.random() < DOWN_ODDS,
       };
     };
     // How far the cards have moved since I set off, in my units
@@ -3532,8 +3860,14 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       el.style.transform = transform;
     };
 
-    let visit: { start: number; acts: Act[]; exploring?: boolean } | null =
-      null;
+    let visit: {
+      start: number;
+      acts: Act[];
+      exploring?: boolean;
+      leap?: boolean;
+    } | null = null;
+    // The last moment of a visit, to jump on from
+    let lastScene: Scene | null = null;
     // Not exploring straight away, and not too often
     let exploreAfter = performance.now() + EXPLORE_AFTER_MS;
     let nextVisit: number | null = null;
@@ -3557,7 +3891,12 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         const walk = measureWalk();
         if (walk) {
           exploreAfter = now + EXPLORE_EVERY_MS;
-          return { start: now, acts: planExplore(walk), exploring: true };
+          return {
+            start: now,
+            acts: planExplore(walk),
+            exploring: true,
+            leap: walk.down,
+          };
         }
         holdCards(false);
       }
@@ -3670,6 +4009,14 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       lastActive = performance.now();
       // Scrolling past wakes me too
       if (nap && (e.type === "scroll" || e.type === "wheel")) wake(lastActive);
+      if (
+        away?.kind === "perched" &&
+        away.nap &&
+        (e.type === "scroll" || e.type === "wheel")
+      ) {
+        away.woken = { start: lastActive, from: shownPose, gently: false };
+        away.nap = null;
+      }
     };
     const ACTIVITY = [
       "pointermove",
@@ -3698,13 +4045,31 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       }
       taps = now - lastTap < POKE_WINDOW_MS ? taps + 1 : 1;
       lastTap = now;
+      // Asleep somewhere else: that wakes me
+      if (away?.kind === "perched" && away.nap) {
+        away.woken = { start: now, from: shownPose, gently: false };
+        away.nap = null;
+        return;
+      }
+      // Poked three times somewhere else, and I fall off
+      if (away?.kind === "perched" && taps >= 3) {
+        taps = 0;
+        knockOff(now);
+        return;
+      }
+      // Standing: I jump
+      if (away?.kind === "perched" && away.mode === "stand") {
+        const at = feetOn(away);
+        if (at) away = startle(away, at, now);
+        return;
+      }
       poked = { level: Math.min(taps, 3) - 1, start: now, from: shownPose };
       // Give a visitor that's due a moment, so it doesn't arrive mid-wobble
       if (nextVisit !== null) nextVisit = Math.max(nextVisit, now + 4000);
     };
-    hit.addEventListener("pointerdown", onPoke);
-    // You can only poke me while I'm sitting with nothing going on. Starts
-    // off, whatever an earlier run of this effect left it as.
+    // You can only poke me (or pick me up) while I'm sitting with nothing
+    // going on. Starts off, whatever an earlier run of this effect left it
+    // as.
     hit.setAttribute("display", "none");
     const setPokeable = (on: boolean) => {
       if (on === pokeable) return;
@@ -3712,9 +4077,1119 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       hit.setAttribute("display", on ? "inline" : "none");
     };
 
+    // Away from home. You can pick me up and drop me anywhere; I fall till
+    // something catches me (the line, a project card, a logo, the footer)
+    // and sit there. Nothing does, and I'm gone, and climb back up over the
+    // line. Where I am is in px on screen: my hands while I'm held, my feet
+    // otherwise.
+    type Away =
+      | {
+          kind: "held";
+          x: number;
+          y: number;
+          px: number;
+          py: number;
+          vx: number;
+          vy: number;
+          th: number;
+          w: number;
+        }
+      | {
+          kind: "falling";
+          x: number;
+          y: number;
+          vx: number;
+          vy: number;
+          th: number;
+          // Jumping on purpose, side-on, for one thing only; or dropped,
+          // falling in front of whatever I was on
+          leap: boolean;
+          only: HTMLElement | null;
+          skip: HTMLElement | null;
+          dir: 1 | -1;
+        }
+      | {
+          kind: "perched";
+          el: HTMLElement;
+          dx: number;
+          home: boolean;
+          card: boolean;
+          leap: boolean;
+          dir: 1 | -1;
+          since: number;
+          gone: number | null;
+          // Standing about or sitting; when I next do something; a glance
+          // at something; since when you've been behind me; dozing, or
+          // waking up
+          mode: "stand" | "sit";
+          next: number;
+          glance: { look: Look; until: number } | null;
+          behind: number | null;
+          nap: { start: number; from: Pose; until: number } | null;
+          woken: { start: number; from: Pose; gently: boolean } | null;
+        }
+      | {
+          // Off on my own: scripted, in the line's units, ending on
+          // something new (or back home, for null)
+          kind: "trip";
+          acts: Act[];
+          start: number;
+          then: {
+            el: HTMLElement;
+            card: boolean;
+            mode: "stand" | "sit";
+          } | null;
+          last: Scene | null;
+          // On a moving card: it, and where it was when I set off
+          ride: { el: HTMLElement; left: number } | null;
+        };
+    type Perched = Extract<Away, { kind: "perched" }>;
+    let away: Away | null = null;
+    // When I was last at home
+    let awaySince = 0;
+    // The carousel, held still while I'm on a card
+    let cardsHeld = false;
+    const hold = (on: boolean) => {
+      if (on === cardsHeld) return;
+      cardsHeld = on;
+      holdCards(on);
+    };
+    type Surface = {
+      el: HTMLElement;
+      top: number;
+      left: number;
+      right: number;
+      home: boolean;
+      card: boolean;
+    };
+    const units = () => {
+      const box = svg.getBoundingClientRect();
+      const scale = box.width / LINE_END || 1;
+      return {
+        X: (px: number) => (px - box.left) / scale,
+        Y: (py: number) => (py - box.top) / scale - 26,
+        scale,
+        box,
+      };
+    };
+    const corners = new WeakMap<HTMLElement, number>();
+    // Everything that can catch me: top edges, left to right
+    const surfaces = (): Surface[] => {
+      const out: Surface[] = [];
+      const { box, scale } = units();
+      const ledge = row?.current?.parentElement;
+      if (ledge) {
+        const r = ledge.getBoundingClientRect();
+        out.push({
+          el: ledge,
+          top: box.top + (LINE_END + 26) * scale,
+          left: r.left,
+          right: box.right,
+          home: true,
+          card: false,
+        });
+      }
+      const cardsEl = document.querySelector<HTMLElement>("[data-cards]");
+      if (cardsEl) {
+        const z = cardsEl.getBoundingClientRect();
+        const lo = z.left + z.width * 0.2;
+        const hi = z.right - z.width * 0.2;
+        cardsEl
+          .querySelectorAll<HTMLElement>("[data-hairline]")
+          .forEach((stage) => {
+            const el = stage.parentElement!;
+            const r = el.getBoundingClientRect();
+            const left = Math.max(r.left + 10, lo);
+            const right = Math.min(r.right - 10, hi);
+            if (right - left > 16)
+              out.push({
+                el,
+                top: r.top,
+                left,
+                right,
+                home: false,
+                card: true,
+              });
+          });
+      }
+      document.querySelectorAll<HTMLElement>("[data-perch]").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        // Clear of rounded corners
+        let inset = corners.get(el);
+        if (inset === undefined) {
+          inset = Math.max(
+            3,
+            parseFloat(getComputedStyle(el).borderTopLeftRadius) * 0.7 || 0,
+          );
+          corners.set(el, inset);
+        }
+        if (r.width > 0)
+          out.push({
+            el,
+            top: r.top,
+            left: r.left + inset,
+            right: r.right - inset,
+            home: false,
+            card: false,
+          });
+      });
+      return out;
+    };
+    // Off whatever I was on
+    const leave = () => hold(false);
+    // Fading away to go home, since when
+    let leavingAt: number | null = null;
+    const home = (now: number) => {
+      leave();
+      away = null;
+      leavingAt = null;
+      zs.removeAttribute("transform");
+      prod(null);
+      showLadder(null);
+      hit.removeAttribute("transform");
+      place.style.opacity = "";
+      restIdle(now);
+      lastActive = now;
+      if (nextVisit !== null) nextVisit = Math.max(nextVisit, now + 8000);
+    };
+    // Gone: out of sight a moment, then climbing back up over the line
+    const respawn = (now: number) => {
+      home(now);
+      poked = null;
+      taps = 0;
+      fellAt = now;
+    };
+    const drop = (
+      x: number,
+      y: number,
+      o: Partial<Extract<Away, { kind: "falling" }>> = {},
+    ) => {
+      away = {
+        kind: "falling",
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        th: 0,
+        leap: false,
+        only: null,
+        skip: null,
+        dir: 1,
+        ...o,
+      };
+    };
+    // Where my feet are, perched
+    const feetOn = (a: Perched) => {
+      if (!a.el.isConnected) return null;
+      const r = a.el.getBoundingClientRect();
+      // A card carries me along wherever it goes
+      if (a.card)
+        return { x: clamp(r.left + a.dx, r.left + 6, r.right - 6), y: r.top };
+      const s = surfaces().find((c) => c.el === a.el);
+      if (!s) return null;
+      return { x: clamp(r.left + a.dx, s.left, s.right), y: s.top };
+    };
+    // How far a card I'm riding has moved, in my units
+    const rideOf = (ride: { el: HTMLElement; left: number } | null) =>
+      ride
+        ? (ride.el.getBoundingClientRect().left - ride.left) / units().scale
+        : 0;
+    const knockOff = (now: number) => {
+      if (away?.kind !== "perched") return;
+      const at = feetOn(away);
+      const el = away.el;
+      const dir = away.dir;
+      leave();
+      lastActive = now;
+      if (!at) return respawn(now);
+      // Off the front of it, a little hop first
+      drop(at.x, at.y, { vx: dir * 40, vy: -320, skip: el });
+    };
+    // Jumping from the cards down to a logo in the work section
+    const leapFrom = (sc: Scene, now: number) => {
+      const { box, scale } = units();
+      const x = box.left + (sc.hip + (sc.onCards ? drift() : 0)) * scale;
+      const y = box.top + (LINE_END + (sc.y ?? 0) + 26) * scale;
+      const tile = firstTile(y + 20);
+      if (!tile) {
+        drop(x, y, { vx: -60, vy: -300, leap: true, dir: -1 });
+        return;
+      }
+      const t = tile.getBoundingClientRect();
+      const tx = t.left + t.width / 2;
+      // Up a little, then down onto it
+      const vy = -Math.sqrt(2 * GRAVITY * 36);
+      const time =
+        (-vy + Math.sqrt(vy * vy + 2 * GRAVITY * (t.top - y))) / GRAVITY;
+      const vx = clamp((tx - x) / time, -1100, 1100);
+      drop(x, y, { vx, vy, leap: true, only: tile, dir: vx < 0 ? -1 : 1 });
+      lastActive = now;
+      awaySince = now;
+    };
+
+    // Picking me up: press, and move a little
+    let press: { id: number; x: number; y: number } | null = null;
+    const pickUp = (x: number, y: number) => {
+      leave();
+      nap = null;
+      woken = null;
+      poked = null;
+      taps = 0;
+      away = { kind: "held", x, y, px: x, py: y, vx: 0, vy: 0, th: 0, w: 0 };
+      awaySince = performance.now();
+      hit.style.cursor = "grabbing";
+      document.documentElement.style.cursor = "grabbing";
+    };
+    const letGo = () => {
+      if (away?.kind !== "held") return;
+      const h = away;
+      const { scale } = units();
+      // My middle hangs below my hand, swung out as I am; my feet are
+      // below that
+      const th = h.th + HELD_LEAN;
+      const a = rad(th);
+      const ox = (15.3 - HELD_GRIP[0]) * scale;
+      const oy = (LINE_END - 20 - HELD_GRIP[1]) * scale;
+      drop(
+        h.x + ox * Math.cos(a) - oy * Math.sin(a),
+        h.y + ox * Math.sin(a) + oy * Math.cos(a) + 20 * scale,
+        {
+          vx: clamp(h.vx, -1200, 1200),
+          vy: clamp(h.vy, -1200, 800),
+          th,
+        },
+      );
+      hit.style.cursor = "grab";
+      document.documentElement.style.cursor = "";
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!pokeable || e.button > 0) return;
+      e.preventDefault();
+      press = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      try {
+        hit.setPointerCapture(e.pointerId);
+      } catch {}
+    };
+    const onDrag = (e: PointerEvent) => {
+      if (!press || e.pointerId !== press.id) return;
+      if (away?.kind === "held") {
+        away.x = e.clientX;
+        away.y = e.clientY;
+      } else if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6)
+        pickUp(e.clientX, e.clientY);
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!press || e.pointerId !== press.id) return;
+      press = null;
+      if (away?.kind === "held") letGo();
+      else if (e.type === "pointerup") onPoke();
+    };
+    hit.addEventListener("pointerdown", onDown);
+    hit.addEventListener("pointermove", onDrag);
+    hit.addEventListener("pointerup", onUp);
+    hit.addEventListener("pointercancel", onUp);
+
+    // Away from home, the things I get up to, scripted in the line's units
+    // from where I am: `D` is how far below the line I'm standing
+    const awayKit = (a: Perched, at: { x: number; y: number }, now: number) => {
+      const { X, Y } = units();
+      const x0 = X(at.x);
+      const floor = Y(at.y);
+      const D = floor - LINE_END;
+      const ride = a.card
+        ? { el: a.el, left: a.el.getBoundingClientRect().left }
+        : null;
+      const trip = (
+        acts: Act[],
+        then: { el: HTMLElement; card: boolean; mode: "stand" | "sit" } | null,
+      ): Away => ({ kind: "trip", acts, start: now, then, last: null, ride });
+      const on = (o: Partial<Scene>, y = D) => afoot({ y, ...o });
+      // Up off my seat, if I'm sitting
+      const up = (quick = false): Act[] =>
+        a.mode === "sit"
+          ? [
+              [
+                quick ? 600 : 1100,
+                (u) =>
+                  on({
+                    pose: sampleSit(SIT_END * (1 - u)),
+                    hip: x0,
+                    dir: a.dir,
+                  }),
+              ],
+            ]
+          : [];
+      const walk = (
+        from: number,
+        to: number,
+        y = D,
+        speed = STROLL_SPEED,
+      ): Act[] =>
+        Math.abs(to - from) < 1
+          ? []
+          : [
+              [
+                (Math.abs(to - from) / speed) * 1000,
+                (u) =>
+                  on(
+                    {
+                      pose: walking((Math.abs(to - from) / 40) * u),
+                      hip: from + (to - from) * smooth(u),
+                      dir: to < from ? -1 : 1,
+                    },
+                    y,
+                  ),
+              ],
+            ];
+      const sit = (x: number, dir: 1 | -1, y = D): Act[] => [
+        [250, () => on({ pose: STAND, hip: x, dir }, y)],
+        [SIT_END, (u) => on({ pose: sampleSit(u * SIT_END), hip: x, dir }, y)],
+      ];
+      const stand = (
+        ms: number,
+        x: number,
+        dir: 1 | -1,
+        look: Look = AHEAD,
+        y = D,
+      ): Act => [ms, () => on({ pose: STAND, hip: x, dir, look }, y)];
+      // A hop from (x1, y1) to (x2, y2), up a little and down
+      const hop = (
+        x1: number,
+        y1: number,
+        x2: number,
+        y2: number,
+        dir: 1 | -1,
+      ): Act[] => [
+        [
+          240,
+          (u) =>
+            on(
+              {
+                pose: mix(STAND, HOP_CROUCH, smooth(u)),
+                hip: x1,
+                dir,
+                look: DOWNISH,
+              },
+              y1,
+            ),
+        ],
+        [
+          420 + Math.max(0, y2 - y1) * 2,
+          (u) =>
+            on(
+              {
+                pose: mix(
+                  HOP_AIR,
+                  STAND,
+                  u < 0.5 ? 0 : smooth((u - 0.5) * 2) * 0.6,
+                ),
+                hip: x1 + (x2 - x1) * u,
+                dir,
+                look: DOWNISH,
+              },
+              y1 + (y2 - y1) * u * u - 11 * Math.sin(Math.PI * u),
+            ),
+        ],
+        [
+          320,
+          (u) =>
+            on({ pose: mix(HOP_CROUCH, STAND, smooth(u)), hip: x2, dir }, y2),
+        ],
+      ];
+      // The cards either side of mine, as they are now
+      const cardBeside = (way: 1 | -1) => {
+        const cards = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            "[data-cards] [data-hairline]",
+          ),
+        )
+          .map((st) => st.parentElement!)
+          .sort(
+            (p, q) =>
+              p.getBoundingClientRect().left - q.getBoundingClientRect().left,
+          );
+        const k = cards.indexOf(a.el);
+        const el = k < 0 ? null : cards[k + way];
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { el, left: X(r.left), right: X(r.right) };
+      };
+      return { x0, D, floor, trip, on, up, walk, sit, stand, hop, cardBeside };
+    };
+
+    // My card's sliding away: up, along it the other way, and over the gap
+    // onto the next one, a look back once I'm there
+    const escapeTrip = (
+      a: Perched,
+      at: { x: number; y: number },
+      now: number,
+      way: 1 | -1,
+    ): Away | null => {
+      const k = awayKit(a, at, now);
+      const next = k.cardBeside(way);
+      const r = a.el.getBoundingClientRect();
+      const { X } = units();
+      if (!next) return null;
+      const edge = way > 0 ? X(r.right) - 5 : X(r.left) + 5;
+      const to = way > 0 ? next.left + 6 : next.right - 6;
+      const stop = to + way * 26;
+      return k.trip(
+        [
+          ...k.up(true),
+          k.stand(350, k.x0, way, { view: "ahead", tilt: 6, ex: 0.4, ey: 0.2 }),
+          ...k.walk(k.x0, edge, k.D, 80),
+          ...k.hop(edge, k.D, to, k.D, way),
+          ...k.walk(to, stop),
+          k.stand(900, stop, way > 0 ? -1 : 1, {
+            view: "back",
+            tilt: -4,
+            ex: -0.4,
+            ey: 0,
+          }),
+        ],
+        { el: next.el, card: true, mode: "stand" },
+      );
+    };
+
+    // Jumping when you poke me while I'm standing
+    const startle = (a: Perched, at: { x: number; y: number }, now: number) => {
+      const k = awayKit(a, at, now);
+      const wide: Look = { ...AT_YOU, wide: true };
+      return k.trip(
+        [
+          [
+            120,
+            (u) =>
+              k.on({
+                pose: mix(STAND, HOP_CROUCH, u),
+                hip: k.x0,
+                dir: a.dir,
+                look: wide,
+              }),
+          ],
+          [
+            300,
+            (u) =>
+              k.on(
+                {
+                  pose: mix(HOP_AIR, STAND, u),
+                  hip: k.x0,
+                  dir: a.dir,
+                  look: wide,
+                },
+                k.D - 7 * Math.sin(Math.PI * u),
+              ),
+          ],
+          [
+            500,
+            () => k.on({ pose: STAND, hip: k.x0, dir: a.dir, look: AT_YOU }),
+          ],
+        ],
+        { el: a.el, card: a.card, mode: "stand" },
+      );
+    };
+
+    // Something to do: standing about, I look around, turn, wander, poke a
+    // drawing, hop to the next card or down to the next logo, or sit down;
+    // sitting, I get up again or doze off. After a while, the ladder home.
+    const planAway = (
+      a: Perched,
+      at: { x: number; y: number },
+      now: number,
+    ) => {
+      const { X, box, scale } = units();
+      const sf = a.card
+        ? (() => {
+            const r = a.el.getBoundingClientRect();
+            return { left: r.left + 6, right: r.right - 6 };
+          })()
+        : surfaces().find((c) => c.el === a.el);
+      if (!sf) return null;
+      const k = awayKit(a, at, now);
+      const { x0, D, floor } = k;
+      // Where I can go: on a card, only its part that's in the clear
+      let span: Span = [X(sf.left), X(sf.right)];
+      if (a.card) {
+        const z = document
+          .querySelector("[data-cards]")
+          ?.getBoundingClientRect();
+        if (z)
+          span = [
+            Math.max(span[0], X(z.left + z.width * 0.2 + 50)),
+            Math.min(span[1], X(z.right - z.width * 0.2 - 50)),
+          ];
+      }
+      const out = now - awaySince;
+      const r = Math.random();
+      const anywhere = (sp: Span, from: number) => {
+        const lo = sp[0] + 8;
+        const hi = sp[1] - 8;
+        if (hi - lo < 30) return null;
+        for (let n = 0; n < 6; n++) {
+          const x = lo + Math.random() * (hi - lo);
+          if (Math.abs(x - from) > 22) return x;
+        }
+        return null;
+      };
+      const here = { el: a.el, card: a.card };
+
+      // Home, after a while, if I can see the line from here
+      const ledge = row?.current?.parentElement;
+      const lineY = box.top + (LINE_END + 26) * scale;
+      if (
+        out > HOME_AFTER_MS &&
+        r < 0.35 &&
+        ledge &&
+        lineY > 70 &&
+        lineY < window.innerHeight - 60 &&
+        D > 30
+      ) {
+        const lo = X(ledge.getBoundingClientRect().left) + 12;
+        const S = clamp(x0 - 9, lo, HOME - 16);
+        const xs = S + 9;
+        if (xs >= span[0] && xs <= span[1]) {
+          // The cards hold still under the ladder
+          if (a.card) hold(true);
+          return k.trip(
+            [
+              ...k.up(),
+              ...k.walk(x0, xs),
+              ...ladderUp(S, floor),
+              ...ladderHome(S, floor),
+            ],
+            null,
+          );
+        }
+      }
+
+      if (a.mode === "sit") {
+        if (out > AWAY_NAP_AFTER_MS && r < 0.25) {
+          a.nap = {
+            start: now,
+            from: shownPose,
+            until: now + NOD_OFF_MS + between(AWAY_SLEEP_FOR),
+          };
+          return null;
+        }
+        // Up again, a stretch of the legs
+        if (r < 0.75)
+          return k.trip([...k.up(), k.stand(400, x0, a.dir)], {
+            ...here,
+            mode: "stand",
+          });
+        return null;
+      }
+
+      // Standing about
+      // On a logo: down to the next one, if it's on screen
+      if (a.el.matches('[data-perch="tile"]')) {
+        const tiles = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-perch="tile"]'),
+        );
+        const next = tiles[tiles.indexOf(a.el) + 1];
+        const nr = next?.getBoundingClientRect();
+        if (next && nr && nr.bottom < window.innerHeight - 10 && r < 0.4) {
+          const x1 = X(nr.left + nr.width / 2);
+          const d1 = units().Y(nr.top) - LINE_END;
+          return k.trip(
+            [
+              k.stand(700, x0, a.dir, AT_MY_FEET),
+              ...k.hop(x0, D, x1, d1, a.dir),
+              k.stand(500, x1, a.dir, AHEAD, d1),
+            ],
+            { el: next, card: false, mode: "stand" },
+          );
+        }
+      }
+      // On a card: tap its drawing, or over the gap to the next one
+      if (a.card) {
+        const stage = a.el.querySelector<HTMLElement>("[data-hairline]");
+        if (stage && r < 0.22) {
+          walkStages = [stage, null];
+          const mid = (span[0] + span[1]) / 2;
+          const hip = clamp(
+            mid + 13.9 * (Math.random() < 0.5 ? -1 : 1),
+            span[0] + 4,
+            span[1] - 4,
+          );
+          const dir: 1 | -1 = hip < mid ? 1 : -1;
+          const sweep = (t: number): Prod => ({
+            card: 0,
+            x: clamp(0.5 + 0.3 * Math.sin(t * 2.2), 0.08, 0.92),
+            y: 0.5 + 0.18 * Math.sin(t * 1.3),
+          });
+          const tap = (n: number): Act[] => [
+            [
+              120,
+              (u) =>
+                k.on({
+                  pose: mix(TAP_UP, TAP_DOWN, u * u),
+                  hip,
+                  dir,
+                  look: DOWNISH,
+                  prod: sweep(n),
+                }),
+            ],
+            [
+              150,
+              (u) =>
+                k.on({
+                  pose: mix(TAP_DOWN, TAP_UP, smooth(u)),
+                  hip,
+                  dir,
+                  look: DOWNISH,
+                  prod: sweep(n + 0.3),
+                }),
+            ],
+          ];
+          return k.trip(
+            [
+              ...k.walk(x0, hip),
+              [
+                350,
+                (u) =>
+                  k.on({
+                    pose: mix(STAND, TAP_UP, smooth(u)),
+                    hip,
+                    dir,
+                    look: DOWNISH,
+                  }),
+              ],
+              ...tap(0),
+              ...tap(0.6),
+              ...tap(1.2),
+              [
+                450,
+                (u) =>
+                  k.on({
+                    pose: mix(TAP_UP, STAND, smooth(u)),
+                    hip,
+                    dir,
+                    look: DOWNISH,
+                    prod: sweep(1.5 + u * 0.4),
+                  }),
+              ],
+              [
+                2200,
+                (u) =>
+                  k.on({
+                    pose: STAND,
+                    hip,
+                    dir,
+                    look: { ...DOWNISH, tilt: 16 },
+                    prod: sweep(1.9 + u * 2.6),
+                  }),
+              ],
+            ],
+            { ...here, mode: "stand" },
+          );
+        }
+        if (r < 0.32) {
+          // Over to the right, the way the cards come from
+          const next = k.cardBeside(1);
+          const cr = a.el.getBoundingClientRect();
+          if (next) {
+            const edge = X(cr.right) - 5;
+            const to = next.left + 6;
+            return k.trip(
+              [
+                ...k.walk(x0, edge),
+                k.stand(500, edge, 1, AT_MY_FEET),
+                ...k.hop(edge, D, to, D, 1),
+                ...k.walk(to, to + 20),
+              ],
+              { el: next.el, card: true, mode: "stand" },
+            );
+          }
+        }
+      }
+      // Peeking over the edge of what I'm on
+      if (r < 0.45) {
+        const edge = Math.random() < 0.5 ? span[0] + 3 : span[1] - 3;
+        const dir: 1 | -1 = edge < x0 ? -1 : 1;
+        return k.trip(
+          [...k.walk(x0, edge), k.stand(1600, edge, dir, AT_MY_FEET)],
+          { ...here, mode: "stand" },
+        );
+      }
+      // A wander somewhere else on it
+      const to = anywhere(span, x0);
+      if (to !== null && r < 0.7)
+        return k.trip([...k.walk(x0, to), k.stand(300, to, to < x0 ? -1 : 1)], {
+          ...here,
+          mode: "stand",
+        });
+      // A look around
+      if (r < 0.82) {
+        a.glance = {
+          look: GLANCES[Math.floor(Math.random() * GLANCES.length)],
+          until: now + between(GLANCE_FOR),
+        };
+        return null;
+      }
+      // Or sit down a while
+      return k.trip(k.sit(x0, a.dir), { ...here, mode: "sit" });
+    };
+
+    const steer = (target: Look, ease = 0.15) => {
+      look.view = target.view;
+      look.shut = target.shut;
+      look.wide = target.wide;
+      look.tilt += (target.tilt - look.tilt) * ease;
+      look.ex += (target.ex - look.ex) * 0.2;
+      look.ey += (target.ey - look.ey) * 0.2;
+      showLook();
+    };
+    // Front-on with my feet at (x, y) in my units, turned `th` degrees
+    // about my middle
+    const placeFront = (x: number, y: number, th = 0) =>
+      `rotate(${f(th)} ${f(x)} ${f(y - 20)}) ${placeAt(x + 0.3, 1)} translate(0 ${f(y - LINE_END)})`;
+    const placeSide = (x: number, y: number, dir: 1 | -1) =>
+      `${placeAt(x, dir)} translate(0 ${f(y - LINE_END)})`;
+    let lastTick = performance.now();
+    const awayTick = (now: number, dt: number): void => {
+      if (!away) return;
+      const { X, Y } = units();
+      if (away.kind !== "trip") {
+        showLadder(null);
+        prod(null);
+      }
+      showZs(false, now);
+      if (away.kind === "trip") {
+        const a = away;
+        const sc = sampleActs(a.acts, now - a.start);
+        if (!sc) {
+          prod(null);
+          showLadder(null);
+          const last = a.last;
+          if (!a.then || !last) return home(now);
+          const { box, scale } = units();
+          const r = a.then.el.getBoundingClientRect();
+          hold(false);
+          restIdle(now);
+          away = {
+            kind: "perched",
+            el: a.then.el,
+            dx: box.left + (last.hip + rideOf(a.ride)) * scale - r.left,
+            home: false,
+            card: a.then.card,
+            leap: false,
+            dir: last.dir,
+            // Already on my feet: no landing
+            since: now - 1000,
+            gone: null,
+            mode: a.then.mode,
+            next:
+              now + between(a.then.mode === "sit" ? SIT_EVERY : STAND_EVERY),
+            glance: null,
+            behind: null,
+            nap: null,
+            woken: null,
+          };
+          return awayTick(now, 0);
+        }
+        a.last = sc;
+        const ride = rideOf(a.ride);
+        const hip = sc.hip + ride;
+        const below = ` translate(0 ${f(sc.y ?? 0)})`;
+        if (sc.front) {
+          setFront(true, false);
+          applyFront(sc.front);
+          place.setAttribute("transform", placeAt(hip, 1) + below);
+        } else {
+          setFront(false, false);
+          apply(jointsFor(sc.pose));
+          place.setAttribute("transform", placeAt(hip, sc.dir) + below);
+        }
+        showLadder(sc.ladder ? { ...sc.ladder, x: sc.ladder.x + ride } : null);
+        prod(sc.prod ?? null);
+        // Looking about as I go, at you if you're near
+        steer(
+          sc.look === "thing" || sc.look === AHEAD
+            ? (!sc.front && lookAt(sc.pose, AWAY_LOOK_PX)) || AHEAD
+            : sc.look,
+        );
+        setPokeable(false);
+        return;
+      }
+      if (away.kind === "held") {
+        const a = away;
+        if (dt > 0) {
+          a.vx += ((a.x - a.px) / dt - a.vx) * 0.35;
+          a.vy += ((a.y - a.py) / dt - a.vy) * 0.35;
+        }
+        a.px = a.x;
+        a.py = a.y;
+        // Swinging under your hand like a pendulum
+        const to = clamp(a.vx / 22, -60, 60);
+        a.w += ((to - a.th) * 90 - a.w * 9) * dt;
+        a.th += a.w * dt;
+        const gx = X(a.x);
+        const gy = Y(a.y);
+        setFront(true, false);
+        applyFront(held(now / 130));
+        place.setAttribute(
+          "transform",
+          `rotate(${f(a.th + HELD_LEAN)} ${f(gx)} ${f(gy)}) ${placeAt(gx - HELD_GRIP[0] + 15.6, 1)} translate(0 ${f(gy - HELD_GRIP[1])})`,
+        );
+        hit.setAttribute("transform", `translate(${f(gx - 23)} ${f(gy - 6)})`);
+        lastActive = now;
+        return;
+      }
+      if (away.kind === "falling") {
+        const a = away;
+        const y0 = a.y;
+        a.vy = Math.min(MAX_FALL, a.vy + GRAVITY * dt);
+        a.x += a.vx * dt;
+        a.y += a.vy * dt;
+        if (!a.leap) a.vx *= 1 - 0.8 * dt;
+        a.th += (0 - a.th) * Math.min(1, dt * 7);
+        setPokeable(false);
+        // Caught by the highest thing I cross, going down
+        if (a.vy > 0) {
+          const caught = surfaces()
+            .filter(
+              (c) =>
+                (a.only ? c.el === a.only : c.el !== a.skip) &&
+                y0 <= c.top + 0.5 &&
+                a.y >= c.top &&
+                a.x >= c.left &&
+                a.x <= c.right,
+            )
+            .sort((p, q) => p.top - q.top)[0];
+          if (caught) {
+            const r = caught.el.getBoundingClientRect();
+            away = {
+              kind: "perched",
+              el: caught.el,
+              dx: a.x - r.left,
+              home: caught.home,
+              card: caught.card,
+              leap: a.leap,
+              // Facing into the page
+              dir: a.leap ? a.dir : a.x < window.innerWidth / 2 ? 1 : -1,
+              since: now,
+              gone: null,
+              mode: "stand",
+              next: now + 900 + between(STAND_EVERY),
+              glance: null,
+              behind: null,
+              nap: null,
+              woken: null,
+            };
+            return awayTick(now, 0);
+          }
+        }
+        // Past the bottom of the screen, and gone
+        if (a.y > window.innerHeight + 80) return respawn(now);
+        const x = X(a.x);
+        const y = Y(a.y);
+        if (a.leap) {
+          setFront(false, false);
+          const u = clamp(a.vy / 900, 0, 1);
+          apply(jointsFor(mix(HOP_AIR, STAND, u * 0.5)));
+          place.setAttribute("transform", placeSide(x, y, a.dir));
+          steer(DOWNISH);
+        } else {
+          setFront(true, false);
+          applyFront(flailing(now / 70));
+          place.setAttribute("transform", placeFront(x, y, a.th));
+        }
+        return;
+      }
+      // Perched: landed, up, and sat down (or home along the line)
+      const a = away;
+      const at = feetOn(a);
+      if (!at) {
+        const r = a.el.isConnected ? a.el.getBoundingClientRect() : null;
+        leave();
+        if (!r) return respawn(now);
+        drop(r.left + a.dx, r.top, { skip: a.el });
+        return;
+      }
+      // Scrolled out of sight for a bit: back home
+      if (at.y < -40 || at.y > window.innerHeight + 40) {
+        a.gone ??= now;
+        if (now - a.gone > GONE_FROM_PERCH_MS) return respawn(now);
+      } else a.gone = null;
+      const x = X(at.x);
+      const y = Y(at.y);
+      const t = now - a.since;
+      // Dropped: a squat, front-on, and up
+      if (!a.leap && t < 300) {
+        setFront(true, false);
+        applyFront(
+          mixFront(SQUAT, STOOD, t < 100 ? 0 : smooth((t - 100) / 200)),
+        );
+        place.setAttribute("transform", placeFront(x, y));
+        setPokeable(false);
+        return;
+      }
+      setFront(false, false);
+      const t2 = t - (a.leap ? 0 : 300);
+      if (a.leap && t2 < 320) {
+        apply(jointsFor(mix(HOP_CROUCH, STAND, smooth(t2 / 320))));
+        place.setAttribute("transform", placeSide(x, y, a.dir));
+        steer(AHEAD);
+        setPokeable(false);
+        return;
+      }
+      const t3 = t2 - (a.leap ? 320 : 0);
+      if (a.home) {
+        // On my own line: along it to my spot, and sit
+        const sc = sampleActs(backToSit(x), t3);
+        if (!sc) return home(now);
+        apply(jointsFor(sc.pose));
+        place.setAttribute("transform", placeAt(sc.hip, sc.dir));
+        steer(sc.look === "thing" ? AHEAD : sc.look);
+        setPokeable(false);
+        return;
+      }
+      // Somewhere else: I stand about, look around, wander, sit a while
+      const { box, scale } = units();
+      // On a card that's about to slide away under the fade: off it,
+      // onto the next one
+      if (a.card) {
+        const z = document
+          .querySelector("[data-cards]")
+          ?.getBoundingClientRect();
+        if (z) {
+          const lo = z.left + z.width * 0.2 + 36;
+          const hi = z.right - z.width * 0.2 - 36;
+          const way = at.x < lo ? 1 : at.x > hi ? -1 : 0;
+          if (way) {
+            a.nap = null;
+            a.woken = null;
+            const trip = escapeTrip(a, at, now, way);
+            if (trip) {
+              away = trip;
+              return awayTick(now, 0);
+            }
+          }
+        }
+      }
+      const seated = a.mode === "sit";
+      // Dozing, and waking
+      let napping: Napping | null = null;
+      if (seated && a.nap) {
+        napping = napAt(now - a.nap.start, a.nap.from);
+        if (now >= a.nap.until) {
+          a.woken = { start: now, from: shownPose, gently: true };
+          a.nap = null;
+        }
+      }
+      if (a.woken) {
+        const wt = now - a.woken.start;
+        if (wt > (a.woken.gently ? STIR_MS : WAKE_MS)) {
+          a.woken = null;
+          a.next = now + between(SIT_EVERY);
+        } else napping = (a.woken.gently ? stirAt : wakeAt)(wt, a.woken.from);
+      }
+      const about = seated && !napping ? sitAbout(now) : null;
+      // Standing, a slow breath
+      const p = seated
+        ? about?.pose ?? SEATED
+        : pose({ hy: STAND.hy + 0.25 * Math.sin(now / 900) });
+      let poke: Poked | null = null;
+      if (poked) {
+        const pt = now - poked.start;
+        poke = POKES[poked.level](pt);
+        if (poke && pt < 90)
+          poke = { ...poke, pose: mix(poked.from, poke.pose, smooth(pt / 90)) };
+        if (!poke) poked = null;
+      }
+      const shown = poke ? poke.pose : napping ? napping.pose : p;
+      shownPose = shown;
+      swingAmp +=
+        ((napping ? napping.swing : seated && !poke && !about?.still ? 1 : 0) -
+          swingAmp) *
+        (poke ? 0.2 : napping ? 0.06 : 0.03);
+      const swing =
+        swingAmp * SWING_DEG * Math.sin((t3 / SWING_PERIOD) * 2 * Math.PI);
+      // Standing, I turn round to you if you're behind me a moment
+      if (!seated && pointer) {
+        const px = box.left + x * scale;
+        if (
+          (pointer.x - px) * a.dir < -30 &&
+          Math.abs(pointer.x - px) < AWAY_LOOK_PX
+        ) {
+          a.behind ??= now;
+          if (now - a.behind > 600) {
+            a.dir = a.dir > 0 ? -1 : 1;
+            a.behind = null;
+          }
+        } else a.behind = null;
+      }
+      apply(jointsFor(shown, seated ? swing : 0));
+      place.setAttribute("transform", placeSide(x, y, a.dir));
+      hit.setAttribute(
+        "transform",
+        `translate(${f(x - HOME)} ${f(y - LINE_END - (seated ? 0 : 14))})`,
+      );
+      if (napping?.zs) {
+        zs.setAttribute(
+          "transform",
+          `translate(${f(x - HOME)} ${f(y - LINE_END)})`,
+        );
+        showZs(true, now);
+      }
+      setPokeable(true);
+      if (a.glance && now > a.glance.until) a.glance = null;
+      steer(
+        poke
+          ? poke.look
+          : napping
+            ? napping.look
+            : lookAt(shown, AWAY_LOOK_PX) ??
+              a.glance?.look ??
+              (seated ? about?.look ?? AHEAD : AHEAD),
+        poke ? 0.35 : 0.15,
+      );
+      // Asked for something from the command palette: exploring, I get on
+      // with it; anything else happens at home, so I fade away and climb
+      // back up there (quicker than the ladder)
+      if (wanted && !poke && !poked && a.gone === null) {
+        a.nap = null;
+        a.woken = null;
+        if (wanted === "explore") {
+          wanted = null;
+          a.next = now;
+        } else {
+          leavingAt ??= now;
+          const u = (now - leavingAt) / LEAVE_MS;
+          if (u >= 1) return respawn(now);
+          place.style.opacity = String(1 - smooth(u));
+          return;
+        }
+      }
+      // Now and then, something to do
+      if (
+        !poke &&
+        !poked &&
+        !a.nap &&
+        !a.woken &&
+        now >= a.next &&
+        a.gone === null
+      ) {
+        a.next = now + between(seated ? SIT_EVERY : STAND_EVERY);
+        const trip = planAway(a, at, now);
+        if (trip) {
+          away = trip;
+          return awayTick(now, 0);
+        }
+      }
+    };
+
     let frame = 0;
     const tick = () => {
       const now = performance.now();
+      const dt = Math.min(0.05, (now - lastTick) / 1000);
+      lastTick = now;
+      if (away) {
+        awayTick(now, dt);
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       const climbed =
         climbStart.current === null ? null : now - climbStart.current;
 
@@ -3838,7 +5313,18 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       }
       if (visit) {
         scene = sampleActs(visit.acts, now - visit.start);
+        if (scene) lastScene = scene;
         if (!scene) {
+          // Off the end of the cards, down to the work section
+          if (visit.leap && lastScene) {
+            leapFrom(lastScene, now);
+            holdCards(false);
+            walkRef = null;
+            visit = null;
+            awayTick(now, 0);
+            frame = requestAnimationFrame(tick);
+            return;
+          }
           if (visit.exploring) {
             holdCards(false);
             walkRef = null;
@@ -3956,7 +5442,12 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       prod(null);
       window.removeEventListener(VISITOR_EVENT, onSummon);
       moved.forEach((el) => (el.style.transform = ""));
-      hit.removeEventListener("pointerdown", onPoke);
+      hit.removeEventListener("pointerdown", onDown);
+      hit.removeEventListener("pointermove", onDrag);
+      hit.removeEventListener("pointerup", onUp);
+      hit.removeEventListener("pointercancel", onUp);
+      leave();
+      document.documentElement.style.cursor = "";
       ACTIVITY.forEach((e) => window.removeEventListener(e, onActive));
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", onLeave);
@@ -3969,6 +5460,9 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       viewBox="0 -26 40 86"
       aria-hidden
       className={className}
+      // Only I take pointer events in here, and a finger on me drags me,
+      // not the page (SVG shapes don't get touch-action of their own)
+      style={{ touchAction: "none" }}
       overflow="visible"
       fill="none"
       stroke="currentColor"
@@ -4032,7 +5526,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         fill="none"
         stroke="none"
         pointerEvents="all"
-        style={{ cursor: "pointer", touchAction: "manipulation" }}
+        style={{ cursor: "grab", touchAction: "none" }}
       />
     </svg>
   );
