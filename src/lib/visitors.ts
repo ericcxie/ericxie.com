@@ -1,8 +1,18 @@
-// Asking for a visitor (a paper plane, a propeller plane flying over, or a
-// shooting star) to come by the little guy on the homepage, or for him to
+// Asking for a visitor (a paper plane, a propeller plane flying over, a
+// shooting star, a butterfly, a bird or a dragonfly) to come by the little guy on the homepage, or for him to
 // do one of the things he does when he's bored. The request also sits in sessionStorage, so it
 // still happens if we're on another page and have to go home first.
-const KINDS = ["plane", "flyby", "star", "spin", "knock", "stretch"] as const;
+const KINDS = [
+  "plane",
+  "flyby",
+  "star",
+  "butterfly",
+  "bird",
+  "dragonfly",
+  "spin",
+  "knock",
+  "stretch",
+] as const;
 export type Visitor = (typeof KINDS)[number];
 
 export const VISITOR_EVENT = "summon-visitor";

@@ -200,12 +200,9 @@ const CLIMB: [number, Front][] = [
   [0, hang(31.5)],
   // Peek over
   [450, hang(26)],
-  // Look one way, then the other
-  [1100, hang(26, { head: "three", tilt: -3 })],
-  [1750, hang(26, { head: "back", tilt: 3 })],
   // Duck a little, hands slap onto the edge
   [
-    2350,
+    1250,
     hang(29, {
       hand: GRIP,
       elb: [
@@ -216,7 +213,7 @@ const CLIMB: [number, Front][] = [
   ],
   // Pull up, elbows out
   [
-    2700,
+    1600,
     hang(17, {
       hand: GRIP,
       elb: [
@@ -227,7 +224,7 @@ const CLIMB: [number, Front][] = [
   ],
   // Push up on straight arms
   [
-    3000,
+    1900,
     hang(5, {
       hand: [
         [8.6, 38.7],
@@ -241,7 +238,7 @@ const CLIMB: [number, Front][] = [
   ],
   // A knee up onto the ledge
   [
-    3340,
+    2240,
     {
       ty: -5,
       tilt: -4,
@@ -266,7 +263,7 @@ const CLIMB: [number, Front][] = [
   ],
   // The other foot up, hands on knees
   [
-    3640,
+    2540,
     {
       ty: -10,
       tilt: 3,
@@ -290,13 +287,16 @@ const CLIMB: [number, Front][] = [
     },
   ],
   // Stand up
-  [3980, STOOD],
-  // Turn my head toward the links
-  [4280, { ...STOOD, head: "three" }],
+  [2880, STOOD],
+  // Up on the ledge, a look to the left along the line, then to the right
+  [3200, { ...STOOD, head: "three", tilt: -3 }],
+  [3800, { ...STOOD, head: "three", tilt: -3 }],
+  [4100, { ...STOOD, head: "back", tilt: 3 }],
+  [4700, { ...STOOD, head: "back", tilt: 3 }],
 ];
 const CLIMB_END = CLIMB[CLIMB.length - 1][0];
-// Then a beat before turning side-on
-export const CLIMB_MS = CLIMB_END + 260;
+// Then straight on to turning side-on, toward the end of the line
+export const CLIMB_MS = CLIMB_END + 60;
 
 // Sitting down, as [ms, pose]
 const SIT: [number, Pose][] = [
@@ -719,8 +719,7 @@ const planHaul = (home: number): Step[] => {
   const glance = (u: number): View =>
     (u > 0.28 && u < 0.4) || (u > 0.66 && u < 0.78) ? "back" : "ahead";
   return [
-    [400, () => at(STAND, HOME, -1, null)],
-    // Turn round to the end and reach behind it
+    // Already looking that way: turn to the end and reach behind it
     [
       380,
       (u) =>
@@ -855,6 +854,8 @@ type Scene = {
   // LinkedIn hops when I knock on it (px, up is negative)
   spin?: number;
   knock?: number;
+  // A butterfly, a bird or a dragonfly
+  critter?: Critter | null;
 };
 type Act = [number, (u: number) => Scene];
 
@@ -1330,6 +1331,211 @@ const planStretch = (): Act[] => [
   ],
 ];
 
+// Little things that fly to me: a butterfly that lands on my head, a bird
+// that hops up beside me on the line, and a dragonfly that darts right up
+// to my face. Each is one act, scripted by the millisecond. Their wings
+// flap by the clock, so only where they are and what they're doing is here.
+type Critter = {
+  kind: "butterfly" | "bird" | "dragonfly";
+  x: number;
+  y: number;
+  rot: number;
+  alpha: number;
+  // The butterfly resting, wings slow
+  rest?: boolean;
+  // The bird: flying or perched, which way it faces, its head tilt
+  fly?: boolean;
+  face?: 1 | -1;
+  tilt?: number;
+};
+const critter = (
+  kind: Critter["kind"],
+  x: number,
+  y: number,
+  o: Partial<Critter> = {},
+): Critter => ({ kind, x, y, rot: 0, alpha: 1, ...o });
+const fadeOut = (u: number, from: number) =>
+  u > from ? (1 - u) / (1 - from) : 1;
+// Me, seated, looking at a point (in the viewBox's units)
+const seatedAt = (x: number, y: number) => aimAt(x, y, SEATED, HOME, -1);
+
+const BUTTERFLY_MS = 9800;
+const ON_MY_HEAD: Pt = [HOME - 0.3, 4];
+const planButterfly = (): Act[] => [
+  [
+    BUTTERFLY_MS,
+    (u) => {
+      const ms = u * BUTTERFLY_MS;
+      // Wandering in, zig-zagging less as it gets close
+      if (ms < 3800) {
+        const v = ms / 3800;
+        const e = 1 - (1 - v) ** 2;
+        const x = 112.5 + (ON_MY_HEAD[0] - 112.5) * e;
+        const y = -30 + (ON_MY_HEAD[1] + 30) * e;
+        const px = x + 9 * (1 - e) * Math.sin(v * 2 * Math.PI * 1.6);
+        const py =
+          y +
+          7 * (1 - e) * Math.sin(v * 2 * Math.PI * 2.3 + 1) -
+          1.5 * Math.sin(v * 2 * Math.PI * 9);
+        return seat({
+          look: seatedAt(px, py),
+          critter: critter("butterfly", px, py, {
+            rot: 10 * Math.sin(v * 2 * Math.PI * 2),
+          }),
+        });
+      }
+      // Resting on my head; I look up and keep very still
+      if (ms < 6900)
+        return seat({
+          look:
+            ms < 4300
+              ? seatedAt(...ON_MY_HEAD)
+              : { view: "front", tilt: -8, ex: 0, ey: -0.5 },
+          critter: critter("butterfly", ...ON_MY_HEAD, { rest: true }),
+        });
+      // Off over the links
+      const v = (ms - 6900) / 2900;
+      const px = ON_MY_HEAD[0] - 150 * v * v - 20 * v;
+      const py = ON_MY_HEAD[1] - 38 * v + 5 * Math.sin(v * 2 * Math.PI * 2.5);
+      return seat({
+        look: seatedAt(px, py),
+        critter: critter("butterfly", px, py, {
+          rot: -8,
+          alpha: fadeOut(v, 0.7),
+        }),
+      });
+    },
+  ],
+];
+
+// The bird lands on the line just past the X (`perch`), feet on the line
+const BIRD_MS = 9200;
+const planBird = (perch: number): Act[] => {
+  const feet = LINE_END - 4.6;
+  return [
+    [
+      BIRD_MS,
+      (u) => {
+        const ms = u * BIRD_MS;
+        // Swooping down onto the line
+        if (ms < 1700) {
+          const v = ms / 1700;
+          const e = 1 - (1 - v) ** 2;
+          const x = 112.5 + (perch - 112.5) * e;
+          const drop =
+            v < 0.7 ? (v / 0.7) ** 2 * 0.9 : 0.9 + (0.1 * (v - 0.7)) / 0.3;
+          const y = -34 + (feet + 34) * drop;
+          const fly = v < 0.92;
+          return seat({
+            look: seatedAt(x, y - 3),
+            critter: critter("bird", x, y, { fly, rot: fly ? -8 : 0 }),
+          });
+        }
+        // Turning round to face me, two hops closer, and a head tilt each
+        const r = ms - 1700;
+        let x = perch;
+        let y = feet;
+        const hop = (t0: number) => {
+          if (r <= t0) return;
+          const k = clamp((r - t0) / 260, 0, 1);
+          x += 2.6 * k;
+          y -= 2.4 * Math.sin(Math.PI * k);
+        };
+        hop(1200);
+        hop(1800);
+        const k =
+          r > 3000 && r < 4600 ? Math.sin(Math.PI * ((r - 3000) / 1600)) : 0;
+        if (r < 5800) {
+          const look = seatedAt(x, y - 3);
+          return seat({
+            look: { ...look, tilt: look.tilt + 14 * k },
+            critter: critter("bird", x, y, {
+              face: r < 350 ? -1 : 1,
+              tilt: -22 * k,
+            }),
+          });
+        }
+        // Off it goes, up over the links
+        const v = (r - 5800) / (BIRD_MS - 1700 - 5800);
+        const fx = x - 260 * v * v - 30 * v;
+        const fy = y - 6 - 36 * Math.sqrt(v);
+        return seat({
+          look: seatedAt(fx, fy),
+          critter: critter("bird", fx, fy, {
+            fly: true,
+            rot: 6,
+            alpha: fadeOut(v, 0.7),
+          }),
+        });
+      },
+    ],
+  ];
+};
+
+// The dragonfly darts between these and hovers at each for a while (ms).
+// The fourth stop is right in front of my face, and I lean back from it.
+const DART_TO: [number, number, number][] = [
+  [120, -34, 0],
+  [78.5, -14, 500],
+  [44.5, -24, 400],
+  [10.5, 9, 1600],
+  [0.5, -4, 300],
+  [-157.5, -60, 0],
+];
+const DART_MS = 260;
+const ZIP_MS = 700;
+const DRAGONFLY_MS =
+  DART_TO.slice(1, -1).reduce((a, [, , hover]) => a + DART_MS + hover, 0) +
+  ZIP_MS;
+const LEAN_BACK = pose({ ...SEATED, lean: SEATED.lean - 6 });
+const planDragonfly = (): Act[] => [
+  [
+    DRAGONFLY_MS,
+    (u) => {
+      let t = u * DRAGONFLY_MS;
+      for (let i = 1; i < DART_TO.length; i++) {
+        const [ax, ay] = DART_TO[i - 1];
+        const [bx, by, hover] = DART_TO[i];
+        const last = i === DART_TO.length - 1;
+        const dart = last ? ZIP_MS : DART_MS;
+        // How far I'm leaning back from it, easing in and out
+        const back =
+          i === 4
+            ? 1 - clamp(t / 200, 0, 1)
+            : i === 3
+              ? clamp(t / 200, 0, 1)
+              : 0;
+        if (t < dart) {
+          const v = t / dart;
+          const e = last ? v * v : 1 - (1 - v) ** 3;
+          const x = ax + (bx - ax) * e;
+          const y = ay + (by - ay) * e;
+          return seat({
+            pose: mix(SEATED, LEAN_BACK, i === 4 ? back : 0),
+            look: seatedAt(x, y),
+            critter: critter("dragonfly", x, y, {
+              rot: last ? -25 : 0,
+              alpha: last ? fadeOut(v, 0.6) : 1,
+            }),
+          });
+        }
+        t -= dart;
+        if (t < hover) {
+          const x = bx + 0.5 * Math.sin(t / 90);
+          const y = by + 0.8 * Math.sin(t / 130);
+          return seat({
+            pose: mix(SEATED, LEAN_BACK, i === 3 ? clamp(t / 250, 0, 1) : 0),
+            look: seatedAt(x, y),
+            critter: critter("dragonfly", x, y),
+          });
+        }
+        t -= hover;
+      }
+      return seat({});
+    },
+  ],
+];
+
 const sampleActs = (acts: Act[], ms: number): Scene | null => {
   let t = ms;
   for (const [dur, fn] of acts) {
@@ -1338,6 +1544,66 @@ const sampleActs = (acts: Act[], ms: number): Scene | null => {
   }
   return null;
 };
+
+// Sitting about, like people do. Now and then I shift to another way of
+// sitting, every few seconds I glance somewhere, and once in a while my legs
+// go still while I look down at them. The cursor, pokes and visitors all
+// come first.
+const SEATED_LEGS: Partial<Pose> = {
+  hy: 0,
+  ax: 27.5,
+  ay: 47.9,
+  toe: 10,
+  fax: 24.9,
+  fay: 47.9,
+  ftoe: 12,
+};
+const LEANING_BACK = withHands(
+  { ...SEATED_LEGS, lean: -15 },
+  [5.5, 39],
+  [4, 39],
+);
+const ON_THE_EDGE = withHands(
+  { ...SEATED_LEGS, lean: 4 },
+  [19.5, 39.6],
+  [18, 39.6],
+);
+// Each way of sitting, and where I look while I'm sitting like that
+const SITTINGS: [Pose, Look][] = [
+  [SEATED, AHEAD],
+  [LEANING_BACK, { view: "ahead", tilt: -6, ex: 0.3, ey: -0.2 }],
+  [ON_THE_EDGE, AHEAD],
+];
+const GLANCES: Look[] = [
+  // Along the line, at my name
+  { view: "ahead", tilt: 4, ex: 0.5, ey: 0.1 },
+  // Up at the sky
+  { view: "three", tilt: -18, ex: 0.2, ey: -0.5 },
+  // Out at you
+  { view: "front", tilt: 0, ex: 0, ey: 0.1 },
+  // Over my shoulder
+  { view: "back", tilt: -4, ex: -0.4, ey: 0 },
+];
+const AT_MY_FEET: Look = { view: "ahead", tilt: 20, ex: 0.2, ey: 0.5 };
+const SITTING_EVERY: Pt = [15000, 30000];
+// Leaning back on my hands is my favourite: I pick it most, and stay longer
+const SITTING_ODDS = [0.3, 0.55, 0.15];
+const LEANING_BACK_FOR: Pt = [25000, 45000];
+// Another way of sitting than the one I'm in
+const nextSitting = (current: number) => {
+  const odds = SITTING_ODDS.map((w, i) => (i === current ? 0 : w));
+  let r = Math.random() * odds.reduce((a, w) => a + w, 0);
+  return Math.max(
+    0,
+    odds.findIndex((w) => (r -= w) < 0),
+  );
+};
+const GLANCE_EVERY: Pt = [5000, 12000];
+const GLANCE_FOR: Pt = [1500, 3000];
+const STILL_EVERY: Pt = [18000, 30000];
+const STILL_FOR = 3000;
+const SHIFT_MS = 800;
+const between = ([lo, hi]: Pt) => lo + Math.random() * (hi - lo);
 
 // How often visitors come, once I'm sitting
 const FIRST_VISIT_MS = 12000;
@@ -1795,6 +2061,89 @@ const Flyby = () => (
   </>
 );
 
+// The butterfly: wings fold and open (scaled across), fast in flight and
+// slowly at rest
+const WING_UP = "M0 0 C1.6 -4.2 6.2 -6 6.8 -2.6 C7.1 -0.6 3.4 0.4 0 0 Z";
+const WING_LOW = "M0 0.3 C3 0.6 5 2.6 4 4.3 C2.8 5.6 0.8 3 0 0.3 Z";
+const ButterflyWing = ({ side }: { side: "r" | "l" }) => (
+  <g data-wing={side}>
+    <path d={WING_UP} strokeWidth={1.3} />
+    <path d={WING_LOW} strokeWidth={1.3} />
+    <path d={WING_UP} className={fill} stroke="none" />
+    <path d={WING_LOW} className={fill} stroke="none" />
+    <path d="M2.6 -2.2 h.1" strokeWidth={1.1} />
+  </g>
+);
+const Butterfly = () => (
+  <g transform="scale(0.8)">
+    <ButterflyWing side="r" />
+    <ButterflyWing side="l" />
+    <path d="M0 -2 L0 3.4" strokeWidth={1.5} />
+    <path
+      d="M0 -2 Q-.6 -4.4 -1.8 -5 M0 -2 Q.6 -4.4 1.8 -5"
+      strokeWidth={0.55}
+    />
+  </g>
+);
+
+// The bird, side on with its beak to the left. Perched it has legs and a
+// folded wing; flying, a wing that beats.
+const BIRD_BODY =
+  "M-1.2 -1.4 C1.2 -2.6 4 -2 5 -0.4 L8.2 -1.4 L7.6 0.6 L5 0.8 C3.6 2.8 -0.4 3 -2 1.6 C-3 0.6 -2.6 -0.6 -1.2 -1.4 Z";
+const BIRD_HEAD =
+  "M-3.2 -5.6 C-1.4 -5.8 -0.2 -4.6 -0.2 -3.2 C-0.2 -1.8 -1.4 -0.8 -3 -0.8 C-4.6 -0.8 -5.4 -2 -5.3 -3.3 C-5.2 -4.6 -4.4 -5.5 -3.2 -5.6 Z";
+const Bird = () => (
+  <g data-bird-body>
+    <path
+      data-bird-perched
+      d="M0.6 2.4 L0.3 4.6 M2 2.4 L2.2 4.6"
+      strokeWidth={DETAIL}
+    />
+    <path d={BIRD_BODY} strokeWidth={1.5} />
+    <path d={BIRD_HEAD} strokeWidth={1.5} />
+    <path d={BIRD_BODY} className={fill} stroke="none" />
+    <path d={BIRD_HEAD} className={fill} stroke="none" />
+    <path
+      data-bird-perched
+      d="M0 -0.6 C1.4 -1.8 3.6 -1.4 4.8 0.2"
+      strokeWidth={DETAIL}
+    />
+    <g data-bird-flying>
+      <path data-bird-wing strokeWidth={1.3} />
+      <path data-bird-wing className={fill} stroke="none" />
+    </g>
+    <g data-bird-head>
+      <path
+        d="M-5.2 -3.6 L-7 -3 L-5.2 -2.5"
+        strokeWidth={0.9}
+        fill="currentColor"
+      />
+      <path d="M-3.4 -3.6 h.1" strokeWidth={1.2} />
+    </g>
+  </g>
+);
+
+// The dragonfly: a long thin body and glassy wings that flicker
+const Dragonfly = () => (
+  <g transform="scale(0.85)">
+    {[-1.6, -0.2].map((cx) => (
+      <ellipse
+        key={cx}
+        data-dragonfly-wing={cx}
+        cx={0}
+        cy={-4.2}
+        rx={1.3}
+        ry={4.4}
+        strokeWidth={0.6}
+        fill="currentColor"
+        fillOpacity={0.12}
+      />
+    ))}
+    <path d="M-4 0 L8.5 0.4" strokeWidth={1.4} />
+    <circle cx={-5.2} cy={0} r={1.6} className={fill} strokeWidth={1} />
+  </g>
+);
+
 // A shooting star: a bright point, its tail fading back the way it came
 const ShootingStar = ({ tail }: { tail: string }) => (
   <>
@@ -1910,15 +2259,16 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     }
 
     // Where the head should look, from where the cursor is
-    const lookAt = (p: Pose): Look => {
+    // Null when there's no cursor near me
+    const lookAt = (p: Pose): Look | null => {
       const ctm = place.getScreenCTM();
-      if (!pointer || !ctm) return AHEAD;
+      if (!pointer || !ctm) return null;
       const pt = svg.createSVGPoint();
       pt.x = HIP.x + p.hx;
       pt.y = NECK_PIVOT.y - 4 + p.hy;
       const centre = pt.matrixTransform(ctm);
       if (Math.hypot(pointer.x - centre.x, pointer.y - centre.y) > LOOK_PX)
-        return AHEAD;
+        return null;
       // The cursor in my own coordinates, so "in front" survives the flip
       pt.x = pointer.x;
       pt.y = pointer.y;
@@ -2006,6 +2356,64 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     const flybyEl = svg.querySelector('[data-thing="flyby"]')!;
     const longBlade = flybyEl.querySelector('[data-blade="long"]')!;
     const shortBlade = flybyEl.querySelector('[data-blade="short"]')!;
+    const critterEls = {
+      butterfly: svg.querySelector('[data-critter="butterfly"]')!,
+      bird: svg.querySelector('[data-critter="bird"]')!,
+      dragonfly: svg.querySelector('[data-critter="dragonfly"]')!,
+    };
+    const wingR = svg.querySelector('[data-wing="r"]')!;
+    const wingL = svg.querySelector('[data-wing="l"]')!;
+    const birdBody = svg.querySelector("[data-bird-body]")!;
+    const birdHead = svg.querySelector("[data-bird-head]")!;
+    const birdFlying = svg.querySelector("[data-bird-flying]")!;
+    const birdWings = svg.querySelectorAll("[data-bird-wing]");
+    const birdPerched = svg.querySelectorAll("[data-bird-perched]");
+    const flyWings = svg.querySelectorAll("[data-dragonfly-wing]");
+    const showCritter = (c: Critter | null, now: number) => {
+      for (const [kind, el] of Object.entries(critterEls)) {
+        if (!c || c.kind !== kind) {
+          el.setAttribute("display", "none");
+          continue;
+        }
+        el.removeAttribute("display");
+        el.setAttribute(
+          "transform",
+          `translate(${f(c.x)} ${f(c.y)}) rotate(${f(c.rot)})`,
+        );
+        el.setAttribute("opacity", `${f(c.alpha)}`);
+      }
+      if (!c) return;
+      if (c.kind === "butterfly") {
+        const k = c.rest
+          ? 0.35 + 0.65 * Math.abs(Math.cos((now / 1500) * Math.PI))
+          : 0.12 + 0.88 * Math.abs(Math.cos((now / 170) * Math.PI));
+        wingR.setAttribute("transform", `scale(${f(k)} 1)`);
+        wingL.setAttribute("transform", `scale(${f(-k)} 1)`);
+      } else if (c.kind === "bird") {
+        birdBody.setAttribute(
+          "transform",
+          (c.face ?? -1) < 0 ? "" : "scale(-1 1)",
+        );
+        birdHead.setAttribute("transform", `rotate(${f(c.tilt ?? 0)} -3 -3)`);
+        birdFlying.setAttribute("display", c.fly ? "inline" : "none");
+        birdPerched.forEach((el) =>
+          el.setAttribute("display", c.fly ? "none" : "inline"),
+        );
+        if (c.fly) {
+          const flap = Math.sin((now / 110) * Math.PI);
+          const d = `M0.4 -1.4 L4.2 -1.2 L1.6 ${f(-1.3 - 6 * flap)} Z`;
+          birdWings.forEach((el) => el.setAttribute("d", d));
+        }
+      } else {
+        const a = Math.sin(now / 28) > 0 ? 18 : -6;
+        flyWings.forEach((el, i) =>
+          el.setAttribute(
+            "transform",
+            `translate(${el.getAttribute("data-dragonfly-wing")} 0) rotate(${i ? a : -a})`,
+          ),
+        );
+      }
+    };
     const showThing = (el: Element, t: Thing | null) => {
       if (!t) {
         el.setAttribute("display", "none");
@@ -2057,6 +2465,28 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     const xLink = () => linkNamed("X");
     const liLink = () => linkNamed("LinkedIn");
     const moved = new Set<HTMLElement>();
+    // The middle of the letters themselves, from the box's top left, so the
+    // X turns like a wheel on its own centre (the box is a line tall, with
+    // room under the letters for descenders)
+    const glyphCentre = (el: HTMLElement) => {
+      const link = el.querySelector("a") ?? el;
+      const text = link.textContent ?? "";
+      const box = el.getBoundingClientRect();
+      const r = link.getBoundingClientRect();
+      const ctx = document.createElement("canvas").getContext("2d");
+      if (!ctx) return "50% 50%";
+      const css = getComputedStyle(link);
+      ctx.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+      const m = ctx.measureText(text);
+      // The inline box's top is the font's ascent above the baseline
+      const baseline =
+        r.top +
+        (r.height - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 +
+        m.fontBoundingBoxAscent;
+      const middle =
+        baseline - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+      return `${f(r.left + r.width / 2 - box.left)}px ${f(middle - box.top)}px`;
+    };
     const moveLink = (el: HTMLElement | null, transform: string | null) => {
       if (!el) return;
       if (transform === null) {
@@ -2065,8 +2495,10 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         el.style.transform = "";
         return;
       }
-      moved.add(el);
-      el.style.transformOrigin = "50% 55%";
+      if (!moved.has(el)) {
+        moved.add(el);
+        el.style.transformOrigin = glyphCentre(el);
+      }
       el.style.transform = transform;
     };
 
@@ -2084,19 +2516,29 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       const r = Math.random();
       const kind: Visitor =
         wanted ??
-        (r < 0.3
+        (r < 0.2
           ? "plane"
-          : r < 0.5
+          : r < 0.32
             ? isNight()
               ? "star"
               : "flyby"
-            : r < 0.7
-              ? "spin"
-              : r < 0.85
-                ? "knock"
-                : "stretch");
+            : r < 0.45
+              ? "butterfly"
+              : r < 0.58
+                ? "bird"
+                : r < 0.71
+                  ? "dragonfly"
+                  : r < 0.83
+                    ? "spin"
+                    : r < 0.92
+                      ? "knock"
+                      : "stretch");
       wanted = null;
-      const spot = spotOf(kind === "spin" ? xLink() : liLink());
+      const spot = spotOf(kind === "knock" ? liLink() : xLink());
+      if (kind === "butterfly") return { start: now, acts: planButterfly() };
+      if (kind === "dragonfly") return { start: now, acts: planDragonfly() };
+      if (kind === "bird")
+        return { start: now, acts: planBird((spot?.right ?? -10) + 5) };
       if (kind === "spin" && spot) return { start: now, acts: planSpin(spot) };
       if (kind === "knock" && spot)
         return { start: now, acts: planKnock(spot) };
@@ -2108,6 +2550,60 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       return { start: now, acts: planPlane(measureLinks()) };
     };
     let swingAmp = 0;
+    // Where I was when a visitor came, to ease out of it
+    let visitFrom = SEATED;
+
+    // Sitting about: which way I'm sitting (and was, while I shift), where
+    // I'm glancing, and when my legs go still
+    const idle = {
+      sit: 0,
+      from: 0,
+      shifted: -Infinity,
+      nextSit: 0,
+      glance: null as Look | null,
+      glanceEnd: 0,
+      nextGlance: 0,
+      stillEnd: 0,
+      nextStill: 0,
+    };
+    // Back to hands in my lap, with everything a while off
+    const restIdle = (now: number) => {
+      idle.sit = 0;
+      idle.from = 0;
+      idle.shifted = -Infinity;
+      idle.nextSit = now + between(SITTING_EVERY);
+      idle.glance = null;
+      idle.nextGlance = now + between(GLANCE_EVERY);
+      idle.stillEnd = 0;
+      idle.nextStill = now + between(STILL_EVERY);
+    };
+    restIdle(performance.now());
+    const sitAbout = (now: number) => {
+      if (now >= idle.nextSit) {
+        idle.from = idle.sit;
+        idle.sit = nextSitting(idle.sit);
+        idle.shifted = now;
+        idle.nextSit =
+          now + between(idle.sit === 1 ? LEANING_BACK_FOR : SITTING_EVERY);
+      }
+      if (now >= idle.nextGlance) {
+        idle.glance = GLANCES[Math.floor(Math.random() * GLANCES.length)];
+        idle.glanceEnd = now + between(GLANCE_FOR);
+        idle.nextGlance = now + between(GLANCE_EVERY);
+      }
+      if (idle.glance && now >= idle.glanceEnd) idle.glance = null;
+      if (now >= idle.nextStill) {
+        idle.stillEnd = now + STILL_FOR;
+        idle.nextStill = now + between(STILL_EVERY);
+      }
+      const still = now < idle.stillEnd;
+      const k = smooth(clamp((now - idle.shifted) / SHIFT_MS, 0, 1));
+      return {
+        pose: mix(SITTINGS[idle.from][0], SITTINGS[idle.sit][0], k),
+        look: still ? AT_MY_FEET : idle.glance ?? SITTINGS[idle.sit][1],
+        still,
+      };
+    };
 
     // Pokes: how many in a row, the one I'm reacting to, and when I fell off
     const hit = svg.querySelector("[data-hit]") as SVGElement;
@@ -2223,9 +2719,10 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       // Now and then, once I'm settled, a visitor
       let scene: Scene | null = null;
       if (settled && !visit && !poked) {
-        if (wanted || (nextVisit !== null && now >= nextVisit))
+        if (wanted || (nextVisit !== null && now >= nextVisit)) {
           visit = startVisit(now);
-        else if (nextVisit === null) nextVisit = now + FIRST_VISIT_MS;
+          visitFrom = shownPose;
+        } else if (nextVisit === null) nextVisit = now + FIRST_VISIT_MS;
       }
       if (visit) {
         scene = sampleActs(visit.acts, now - visit.start);
@@ -2236,7 +2733,18 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         }
       }
 
-      const pose = poke ? poke.pose : scene ? scene.pose : sampleSit(since);
+      // Sitting about, once I'm settled with nothing else going on
+      const resting = settled && !scene && !poke ? sitAbout(now) : null;
+      if (!resting) restIdle(now);
+      // A visitor starts from however I was sitting
+      const sinceVisit = visit ? now - visit.start : Infinity;
+      const pose = poke
+        ? poke.pose
+        : scene
+          ? sinceVisit < 500
+            ? mix(visitFrom, scene.pose, smooth(sinceVisit / 500))
+            : scene.pose
+          : resting?.pose ?? sampleSit(since);
       shownPose = pose;
       place.setAttribute(
         "transform",
@@ -2255,7 +2763,8 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       // I'm watching something (or quickly, when I'm poked)
       const watching = scene !== null || poke !== null;
       swingAmp +=
-        ((settled && !watching ? 1 : 0) - swingAmp) * (poke ? 0.2 : 0.03);
+        ((settled && !watching && !resting?.still ? 1 : 0) - swingAmp) *
+        (poke ? 0.2 : 0.03);
       const swing =
         !scene || scene.seated
           ? swingAmp *
@@ -2269,6 +2778,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       showThing(planeFront, plane && !plane.behind ? plane : null);
       showThing(starEl, scene?.star ?? null);
       showThing(flybyEl, scene?.flyby ?? null);
+      showCritter(scene?.critter ?? null, now);
       moveLink(xLink(), scene?.spin ? `rotate(${f(scene.spin)}deg)` : null);
       moveLink(
         liLink(),
@@ -2293,7 +2803,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
               : AHEAD
             : scene.look
           : settled
-            ? lookAt(pose)
+            ? lookAt(pose) ?? resting?.look ?? AHEAD
             : AHEAD;
       const ease = scene?.star || poke ? 0.35 : 0.15;
       look.view = target.view;
@@ -2381,6 +2891,16 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         <g data-thing="plane-front" display="none">
           <PaperPlane />
         </g>
+      </g>
+      {/* Little things that fly to me, in front of me */}
+      <g data-critter="butterfly" display="none">
+        <Butterfly />
+      </g>
+      <g data-critter="bird" display="none">
+        <Bird />
+      </g>
+      <g data-critter="dragonfly" display="none">
+        <Dragonfly />
       </g>
       {/* Where you can poke me: a little bigger than me, for fingers */}
       <rect

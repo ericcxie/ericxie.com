@@ -15,9 +15,12 @@ import {
   UserIcon,
 } from "@heroicons/react/24/outline";
 import {
+  Bird,
+  Bug,
   Calculator,
   CalendarClock,
   Fish,
+  Flower2,
   Plane,
   Send,
   Snowflake,
@@ -337,6 +340,30 @@ export default function CommandPalette({
         keywords: ["plane", "airplane", "propeller", "fly", "flyover", "sky"],
         icon: <Plane className="h-5 w-5" />,
         perform: () => summon("flyby"),
+      },
+      {
+        id: "butterfly",
+        label: "Send a butterfly",
+        section: "General",
+        keywords: ["butterfly", "bug", "insect", "flutter", "visitor"],
+        icon: <Flower2 className="h-5 w-5" />,
+        perform: () => summon("butterfly"),
+      },
+      {
+        id: "bird",
+        label: "Send a bird",
+        section: "General",
+        keywords: ["bird", "tweet", "fly", "visitor"],
+        icon: <Bird className="h-5 w-5" />,
+        perform: () => summon("bird"),
+      },
+      {
+        id: "dragonfly",
+        label: "Send a dragonfly",
+        section: "General",
+        keywords: ["dragonfly", "bug", "insect", "fly", "visitor"],
+        icon: <Bug className="h-5 w-5" />,
+        perform: () => summon("dragonfly"),
       },
       {
         id: "shooting-star",
