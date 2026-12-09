@@ -18,6 +18,7 @@ import {
   Calculator,
   CalendarClock,
   Fish,
+  Plane,
   Send,
   Snowflake,
   Sparkles,
@@ -328,6 +329,14 @@ export default function CommandPalette({
         keywords: ["paper", "plane", "airplane", "aeroplane", "throw", "fly"],
         icon: <Send className="h-5 w-5" />,
         perform: () => summon("plane"),
+      },
+      {
+        id: "flyby",
+        label: "Fly a plane over",
+        section: "General",
+        keywords: ["plane", "airplane", "propeller", "fly", "flyover", "sky"],
+        icon: <Plane className="h-5 w-5" />,
+        perform: () => summon("flyby"),
       },
       {
         id: "shooting-star",

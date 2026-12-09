@@ -1,7 +1,9 @@
-// Asking for a visitor (a paper plane or a shooting star) to come by the
-// little guy on the homepage. The request also sits in sessionStorage, so it
+// Asking for a visitor (a paper plane, a propeller plane flying over, or a
+// shooting star) to come by the little guy on the homepage, or for him to
+// do one of the things he does when he's bored. The request also sits in sessionStorage, so it
 // still happens if we're on another page and have to go home first.
-export type Visitor = "plane" | "star";
+const KINDS = ["plane", "flyby", "star", "spin", "knock", "stretch"] as const;
+export type Visitor = (typeof KINDS)[number];
 
 export const VISITOR_EVENT = "summon-visitor";
 const PENDING = "summon-visitor";
@@ -17,7 +19,7 @@ export const takeVisitorRequest = (): Visitor | null => {
   try {
     const kind = sessionStorage.getItem(PENDING);
     sessionStorage.removeItem(PENDING);
-    return kind === "plane" || kind === "star" ? kind : null;
+    return KINDS.find((k) => k === kind) ?? null;
   } catch {
     return null;
   }

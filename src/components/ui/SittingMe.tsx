@@ -849,6 +849,12 @@ type Scene = {
   look: Look | "thing";
   plane: Thing | null;
   star: Thing | null;
+  // The propeller plane, by day
+  flyby?: Thing | null;
+  // When I'm bored: how far the X is turned (degrees), and how far
+  // LinkedIn hops when I knock on it (px, up is negative)
+  spin?: number;
+  knock?: number;
 };
 type Act = [number, (u: number) => Scene];
 
@@ -1110,6 +1116,220 @@ const planStar = (): Act[] => {
   ];
 };
 
+// By day, sometimes a little propeller plane instead: in from behind me on a
+// gentle arc, over my head, and off past my name (`far`, from my box)
+const FLYBY_FROM: Pt = [LINE_END + 50, -36];
+const FLYBY_SPEED = 115;
+const flybyAt = (u: number, far: number) =>
+  plane(
+    FLYBY_FROM[0] + (far - FLYBY_FROM[0]) * u,
+    FLYBY_FROM[1] - 6 * Math.sin(Math.PI * u),
+    -2 + 3 * u,
+    {
+      alpha: u < 0.06 ? u / 0.06 : u > 0.82 ? Math.max(0, (1 - u) / 0.18) : 1,
+    },
+  );
+const planFlyby = (far: number): Act[] => {
+  const sat = (o: Partial<Scene>): Scene => ({
+    pose: SEATED,
+    hip: HOME,
+    dir: -1,
+    seated: true,
+    look: "thing",
+    plane: null,
+    star: null,
+    ...o,
+  });
+  const ms = ((FLYBY_FROM[0] - far) / FLYBY_SPEED) * 1000;
+  const gone = flybyAt(0.85, far);
+  return [
+    [ms, (u) => sat({ flyby: flybyAt(u, far) })],
+    [700, () => sat({ look: aimAt(gone.x, gone.y, SEATED, HOME, -1) })],
+  ];
+};
+
+// When I'm bored, now and then I find something to do: go and flick the X
+// so it spins, knock on LinkedIn (nobody's home), or have a big stretch.
+// `Spot` is where a link is, in the viewBox's units: its right edge and the
+// middle of its height.
+type Spot = { right: number; mid: number };
+const DOWNISH: Look = { view: "ahead", tilt: 10, ex: 0.2, ey: 0.4 };
+const COCK = withHands({ lean: -3 }, [20.5, 2]);
+const FLICK = withHands({ lean: 7 }, [29, 15]);
+const PROUD = pose({ lean: -4 });
+const FIST = withHands({}, [25.5, 6]);
+const RAP = withHands({ lean: 3 }, [28, 6.5]);
+const LISTEN = withHands({ lean: 6 }, [25, 6]);
+const SHRUG = withHands({ lean: -2, hy: -21.9 }, [22, 3], [9, 3]);
+const STRETCH_LEGS: Partial<Pose> = {
+  hy: 0,
+  ax: 29,
+  ay: 46,
+  toe: 18,
+  fax: 26.5,
+  fay: 46,
+  ftoe: 18,
+};
+const STRETCH = withHands({ ...STRETCH_LEGS, lean: -7 }, [19, -15], [15, -16]);
+const STRETCH_MORE = withHands(
+  { ...STRETCH_LEGS, lean: -9 },
+  [18.5, -16],
+  [14.5, -17],
+);
+const UP_AT: Look = { view: "front", tilt: -8, ex: 0, ey: -0.2 };
+
+const seat = (o: Partial<Scene>): Scene => ({
+  pose: SEATED,
+  hip: HOME,
+  dir: -1,
+  seated: true,
+  look: AHEAD,
+  plane: null,
+  star: null,
+  ...o,
+});
+const afoot = (o: Partial<Scene>) => seat({ seated: false, ...o });
+// Getting up, wandering over to `to`, and later back again to sit down
+const getUp = (look: (p: Pose) => Look): Act => [
+  1700,
+  (u) => {
+    const p = sampleSit(SIT_END * (1 - u));
+    return afoot({ pose: p, look: look(p) });
+  },
+];
+const wander = (from: number, to: number, look: Look): Act => [
+  (Math.abs(to - from) / STROLL_SPEED) * 1000,
+  (u) =>
+    afoot({
+      pose: walking((Math.abs(to - from) / 40) * u),
+      hip: from + (to - from) * smooth(u),
+      dir: to < from ? -1 : 1,
+      look,
+    }),
+];
+const backToSit = (from: number): Act[] => [
+  [300, () => afoot({ pose: STAND, hip: from, dir: 1 })],
+  wander(from, HOME, AHEAD),
+  [350, () => afoot({ pose: STAND })],
+  [SIT_END, (u) => afoot({ pose: sampleSit(u * SIT_END) })],
+];
+
+// Wandering over to the X and flicking it round, twice, slowing down
+const planSpin = (x: Spot): Act[] => {
+  const at = x.right + 12.4;
+  const eyeOn = (p: Pose, hip = HOME) => aimAt(x.right - 6, x.mid, p, hip, -1);
+  return [
+    [1200, (u) => seat({ look: u < 0.25 ? AHEAD : eyeOn(SEATED) })],
+    getUp((p) => eyeOn(p)),
+    wander(HOME, at, DOWNISH),
+    [
+      260,
+      (u) =>
+        afoot({ pose: mix(STAND, COCK, smooth(u)), hip: at, look: DOWNISH }),
+    ],
+    [
+      130,
+      (u) => afoot({ pose: mix(COCK, FLICK, u * u), hip: at, look: DOWNISH }),
+    ],
+    [
+      1500,
+      (u) =>
+        afoot({
+          pose: mix(FLICK, PROUD, smooth(Math.min(1, u * 3))),
+          hip: at,
+          look: DOWNISH,
+          spin: 720 * (1 - (1 - u) ** 3),
+        }),
+    ],
+    [
+      500,
+      (u) =>
+        afoot({
+          pose: PROUD,
+          hip: at,
+          look: { ...DOWNISH, tilt: 10 + 6 * Math.sin(Math.PI * u) },
+        }),
+    ],
+    ...backToSit(at),
+  ];
+};
+
+// Knocking twice on LinkedIn, listening, and shrugging: nobody's home
+const planKnock = (li: Spot): Act[] => {
+  const at = li.right + 11.4;
+  const hop = (u: number) => -2 * Math.sin(Math.PI * u);
+  const rap = (): Act[] => [
+    [110, (u) => afoot({ pose: mix(FIST, RAP, u * u), hip: at })],
+    [
+      170,
+      (u) => afoot({ pose: mix(RAP, FIST, smooth(u)), hip: at, knock: hop(u) }),
+    ],
+  ];
+  return [
+    [
+      1200,
+      (u) =>
+        seat({
+          look:
+            u < 0.25 ? AHEAD : aimAt(li.right - 25, li.mid, SEATED, HOME, -1),
+        }),
+    ],
+    getUp(() => DOWNISH),
+    wander(HOME, at, AHEAD),
+    [220, (u) => afoot({ pose: mix(STAND, FIST, smooth(u)), hip: at })],
+    ...rap(),
+    ...rap(),
+    [
+      900,
+      (u) =>
+        afoot({
+          pose: mix(FIST, LISTEN, smooth(Math.min(1, u * 3))),
+          hip: at,
+          look: { view: "three", tilt: 8, ex: -0.2, ey: 0.2 },
+        }),
+    ],
+    [
+      700,
+      (u) =>
+        afoot({
+          pose: mix(LISTEN, SHRUG, smooth(Math.min(1, u * 2.5))),
+          hip: at,
+          look: { view: "front", tilt: 0, ex: 0, ey: 0.2 },
+        }),
+    ],
+    ...backToSit(at),
+  ];
+};
+
+// Arms up, legs out, a lean back, and back to my lap
+const planStretch = (): Act[] => [
+  [600, () => seat({})],
+  [
+    700,
+    (u) =>
+      seat({
+        pose: mix(SEATED, STRETCH, smooth(u)),
+        look: { ...UP_AT, tilt: -8 * smooth(u) },
+      }),
+  ],
+  [
+    1100,
+    (u) =>
+      seat({
+        pose: mix(STRETCH, STRETCH_MORE, Math.sin(Math.PI * u)),
+        look: UP_AT,
+      }),
+  ],
+  [
+    800,
+    (u) =>
+      seat({
+        pose: mix(STRETCH, SEATED, smooth(u)),
+        look: { ...UP_AT, tilt: -8 * (1 - smooth(u)), ey: -0.2 + 0.2 * u },
+      }),
+  ],
+];
+
 const sampleActs = (acts: Act[], ms: number): Scene | null => {
   let t = ms;
   for (const [dur, fn] of acts) {
@@ -1121,11 +1341,123 @@ const sampleActs = (acts: Act[], ms: number): Scene | null => {
 
 // How often visitors come, once I'm sitting
 const FIRST_VISIT_MS = 12000;
-const VISIT_EVERY_MS: Pt = [45000, 60000];
+const VISIT_EVERY_MS: Pt = [30000, 45000];
 const isNight = () => {
   const h = new Date().getHours();
   return h >= 20 || h < 6;
 };
+
+// Pokes. Tap me once and I rock on my seat; again and I rock harder and hang
+// on to the edge; a third time and I slip off, and have to climb back up.
+type Poked = { pose: Pose; look: Look; drop: number };
+const AT_YOU: Look = { view: "front", tilt: 0, ex: 0, ey: 0.3 };
+const LOOK_DOWN: Look = { view: "ahead", tilt: 18, ex: 0.2, ey: 0.5 };
+// Hands off my lap and onto the edge beside me
+const BRACE = withHands(
+  { hy: 0, ax: 27.5, ay: 47.9, toe: 10, fax: 24.9, fay: 47.9, ftoe: 12 },
+  [20.5, 39.4],
+  [10.5, 39.4],
+);
+// Hips sliding off the front, hands still on the edge
+const SLIP = withHands(
+  {
+    hx: 4.5,
+    hy: 3,
+    lean: -2,
+    ax: 25,
+    ay: 57,
+    toe: 4,
+    fax: 22.5,
+    fay: 57.5,
+    ftoe: 4,
+  },
+  [19.5, 40.2],
+  [11.5, 40.2],
+);
+// Dropping: legs hanging, hands let go
+const DROP = withHands(
+  {
+    hx: 5,
+    hy: 3.5,
+    lean: -5,
+    ax: 21.5,
+    ay: 61.5,
+    toe: -6,
+    fax: 19,
+    fay: 61.5,
+    ftoe: -6,
+  },
+  [21.5, 17],
+  [11.5, 15.5],
+);
+// A rock on my seat that dies away: forward first, then back
+const rock = (t: number, amp: number, period: number, decay: number) =>
+  amp * Math.exp(-t / decay) * Math.sin(((2 * Math.PI) / period) * t);
+// Leaning one way, my legs shift the other a touch to balance
+const balanced = (p: Pose, lean: number): Pose => ({
+  ...p,
+  lean: p.lean + lean,
+  ax: p.ax - lean * 0.14,
+  fax: p.fax - lean * 0.14,
+  ay: p.ay + lean * 0.06,
+  fay: p.fay + lean * 0.06,
+});
+const lookWith = (lean: number): Look => ({
+  view: "ahead",
+  tilt: clamp(lean * 1.3, -6, 16),
+  ex: 0.25,
+  ey: 0.2 + clamp(lean * 0.03, 0, 0.3),
+});
+// A wobble, `amp` degrees at first. With `grip` my hands stay on the edge
+// till it's over; after `glanceAt` I look at you.
+const wobble =
+  (amp: number, ms: number, grip: boolean, glanceAt: number) =>
+  (t: number): Poked | null => {
+    if (t >= ms) return null;
+    const lean = rock(t, amp, 620, amp > 7 ? 520 : 380);
+    const on = clamp(t / 110, 0, 1);
+    const off = grip
+      ? clamp((ms - t) / 350, 0, 1)
+      : Math.exp(-Math.max(0, t - 250) / 260);
+    return {
+      pose: balanced(mix(SEATED, BRACE, smooth(on * off)), lean),
+      look: t > glanceAt ? AT_YOU : lookWith(lean),
+      drop: 0,
+    };
+  };
+// Tipping forward, overbalancing, slipping off and dropping out of sight
+const FALL_MS = 1150;
+const fall = (t: number): Poked | null => {
+  if (t >= FALL_MS) return null;
+  if (t < 280) {
+    const lean = 13 * smooth(t / 280);
+    return {
+      pose: balanced(mix(SEATED, BRACE, clamp(t / 90, 0, 1)), lean),
+      look: lookWith(lean),
+      drop: 0,
+    };
+  }
+  if (t < 540) {
+    const u = smooth((t - 280) / 260);
+    return {
+      pose: mix(balanced(BRACE, 13), SLIP, u),
+      look: u < 0.35 ? LOOK_DOWN : AT_YOU,
+      drop: 0,
+    };
+  }
+  const s = (t - 540) / 1000;
+  return {
+    pose: mix(SLIP, DROP, smooth(clamp(s * 5, 0, 1))),
+    look: AT_YOU,
+    drop: 300 * s * s,
+  };
+};
+const POKES = [wobble(5, 1500, false, 850), wobble(10, 2200, true, 1100), fall];
+// Taps this close together count up
+const POKE_WINDOW_MS = 3000;
+// Gone this long after falling, before I peek back over
+const GONE_MS = 700;
+const OUT_OF_SIGHT = hang(60);
 
 type Joints = Record<string, string>;
 
@@ -1431,6 +1763,38 @@ const PaperPlane = () => (
   </>
 );
 
+// A little propeller plane, nose to the left, with a faint trail behind it
+// and its propeller a blur of two blades
+const FLYBY_BODY =
+  "M-12 0 C-12 -2.4 -9 -3.2 -4.5 -3.2 L6.5 -2.6 L10.4 -7.4 L12.6 -7.4 L11.8 -1.8 C11.8 0.4 10.2 1.2 7 1.2 L-7.5 1.7 C-10.3 1.7 -12 1.2 -12 0 Z";
+const FLYBY_WING = "M-4 0.4 L2 0.4 L4.8 4.6 L2.6 4.6 Z";
+const FLYBY_TAIL = "M7.4 -1.6 L11 -1.6 L12.4 0.4 L10.4 0.4 Z";
+const Flyby = () => (
+  <>
+    <path
+      d="M13 -1 L73 -2.4"
+      strokeWidth={0.7}
+      strokeDasharray="1.2 3"
+      opacity={0.45}
+    />
+    <path d={FLYBY_TAIL} strokeWidth={2} />
+    <path d={FLYBY_BODY} strokeWidth={2} />
+    <path d={FLYBY_WING} strokeWidth={2} />
+    <path d={FLYBY_TAIL} className={fill} stroke="none" />
+    <path d={FLYBY_BODY} className={fill} stroke="none" />
+    <path d={FLYBY_WING} className={fill} stroke="none" />
+    <path d="M-6.4 -3.1 C-5.4 -5.4 -2 -5.6 -0.6 -3.1" strokeWidth={DETAIL} />
+    <path d="M-2 -0.8 h.1 M1 -0.9 h.1 M4 -1 h.1" strokeWidth={1.1} />
+    <path data-blade="long" d="M-12.8 -4.2 L-12.8 4.2" strokeWidth={1} />
+    <path
+      data-blade="short"
+      d="M-12.8 -1.6 L-12.8 1.6"
+      strokeWidth={1}
+      display="none"
+    />
+  </>
+);
+
 // A shooting star: a bright point, its tail fading back the way it came
 const ShootingStar = ({ tail }: { tail: string }) => (
   <>
@@ -1639,6 +2003,9 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     const planeBack = svg.querySelector('[data-thing="plane-back"]')!;
     const planeFront = svg.querySelector('[data-thing="plane-front"]')!;
     const starEl = svg.querySelector('[data-thing="star"]')!;
+    const flybyEl = svg.querySelector('[data-thing="flyby"]')!;
+    const longBlade = flybyEl.querySelector('[data-blade="long"]')!;
+    const shortBlade = flybyEl.querySelector('[data-blade="short"]')!;
     const showThing = (el: Element, t: Thing | null) => {
       if (!t) {
         el.setAttribute("display", "none");
@@ -1659,6 +2026,50 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       if (!el || !scale) return -260;
       return (el.getBoundingClientRect().left - box.left) / scale;
     };
+    // A little past the left end of the line, under my name
+    const measureFar = () => {
+      const ledge = row?.current?.parentElement;
+      const box = svg.getBoundingClientRect();
+      const scale = box.width / LINE_END;
+      if (!ledge || !scale) return -560;
+      return (ledge.getBoundingClientRect().left - box.left) / scale - 30;
+    };
+    // The X and LinkedIn, for when I'm bored. I move the box each one sits
+    // in, so the link itself still works while it spins or hops.
+    const linkNamed = (name: string) => {
+      const a = Array.from(row?.current?.querySelectorAll("a") ?? []).find(
+        (el) => el.textContent?.trim() === name,
+      );
+      return a?.parentElement && a.parentElement !== row?.current
+        ? a.parentElement
+        : a ?? null;
+    };
+    const spotOf = (el: HTMLElement | null): Spot | null => {
+      const box = svg.getBoundingClientRect();
+      const scale = box.width / LINE_END;
+      if (!el || !scale) return null;
+      const r = el.getBoundingClientRect();
+      return {
+        right: (r.right - box.left) / scale,
+        mid: (r.top + r.height / 2 - box.top) / scale - 26,
+      };
+    };
+    const xLink = () => linkNamed("X");
+    const liLink = () => linkNamed("LinkedIn");
+    const moved = new Set<HTMLElement>();
+    const moveLink = (el: HTMLElement | null, transform: string | null) => {
+      if (!el) return;
+      if (transform === null) {
+        if (!moved.has(el)) return;
+        moved.delete(el);
+        el.style.transform = "";
+        return;
+      }
+      moved.add(el);
+      el.style.transformOrigin = "50% 55%";
+      el.style.transform = transform;
+    };
+
     let visit: { start: number; acts: Act[] } | null = null;
     let nextVisit: number | null = null;
     // One asked for from the command palette, waiting for its turn
@@ -1668,13 +2079,62 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     };
     window.addEventListener(VISITOR_EVENT, onSummon);
     const startVisit = (now: number) => {
-      const kind =
-        wanted ?? (isNight() && Math.random() < 0.5 ? "star" : "plane");
+      // The paper plane, the sky's own visitor (a shooting star by night, a
+      // propeller plane by day), or something to do because I'm bored
+      const r = Math.random();
+      const kind: Visitor =
+        wanted ??
+        (r < 0.3
+          ? "plane"
+          : r < 0.5
+            ? isNight()
+              ? "star"
+              : "flyby"
+            : r < 0.7
+              ? "spin"
+              : r < 0.85
+                ? "knock"
+                : "stretch");
       wanted = null;
+      const spot = spotOf(kind === "spin" ? xLink() : liLink());
+      if (kind === "spin" && spot) return { start: now, acts: planSpin(spot) };
+      if (kind === "knock" && spot)
+        return { start: now, acts: planKnock(spot) };
+      if (kind === "spin" || kind === "knock" || kind === "stretch")
+        return { start: now, acts: planStretch() };
       if (kind === "star") return { start: now, acts: planStar() };
+      if (kind === "flyby")
+        return { start: now, acts: planFlyby(measureFar()) };
       return { start: now, acts: planPlane(measureLinks()) };
     };
     let swingAmp = 0;
+
+    // Pokes: how many in a row, the one I'm reacting to, and when I fell off
+    const hit = svg.querySelector("[data-hit]") as SVGElement;
+    let taps = 0;
+    let lastTap = -Infinity;
+    let poked: { level: number; start: number; from: Pose } | null = null;
+    let fellAt: number | null = null;
+    let shownPose = SEATED;
+    let pokeable = false;
+    const onPoke = () => {
+      if (!pokeable) return;
+      const now = performance.now();
+      taps = now - lastTap < POKE_WINDOW_MS ? taps + 1 : 1;
+      lastTap = now;
+      poked = { level: Math.min(taps, 3) - 1, start: now, from: shownPose };
+      // Give a visitor that's due a moment, so it doesn't arrive mid-wobble
+      if (nextVisit !== null) nextVisit = Math.max(nextVisit, now + 4000);
+    };
+    hit.addEventListener("pointerdown", onPoke);
+    // You can only poke me while I'm sitting with nothing going on. Starts
+    // off, whatever an earlier run of this effect left it as.
+    hit.setAttribute("display", "none");
+    const setPokeable = (on: boolean) => {
+      if (on === pokeable) return;
+      pokeable = on;
+      hit.setAttribute("display", on ? "inline" : "none");
+    };
 
     let frame = 0;
     const tick = () => {
@@ -1682,10 +2142,41 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       const climbed =
         climbStart.current === null ? null : now - climbStart.current;
 
+      // Reacting to a poke; the last one ends with me falling off
+      let poke: Poked | null = null;
+      if (poked) {
+        const t = now - poked.start;
+        poke = POKES[poked.level](t);
+        // Ease in from wherever I was when you tapped
+        if (poke && t < 90)
+          poke = { ...poke, pose: mix(poked.from, poke.pose, smooth(t / 90)) };
+        if (!poke) {
+          if (poked.level === POKES.length - 1) fellAt = now;
+          poked = null;
+        }
+      }
+      // After falling: out of sight a moment, then climbing back up
+      const back = fellAt === null ? null : now - fellAt - GONE_MS;
+
       // Peeking and climbing up, front-on
-      if (climbed === null || climbed < CLIMB_MS) {
+      if (
+        climbed === null ||
+        climbed < CLIMB_MS ||
+        (back !== null && back < CLIMB_MS)
+      ) {
         setFront(true);
-        applyFront(sampleClimb(climbed ?? 0));
+        if (back !== null) {
+          place.setAttribute("transform", PLACE_HOME);
+          place.style.opacity = "";
+        }
+        applyFront(
+          back === null
+            ? sampleClimb(climbed ?? 0)
+            : back < 0
+              ? OUT_OF_SIGHT
+              : sampleClimb(back),
+        );
+        setPokeable(false);
         frame = requestAnimationFrame(tick);
         return;
       }
@@ -1718,12 +2209,20 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
 
       // Back at the end: sit down, then swing my legs
       settleRow();
-      const since = t - haulEnd;
+      // How far into sitting down I am: after the haul, or after climbing
+      // back up from a fall
+      const resit = back === null ? null : back - CLIMB_MS;
+      if (resit !== null && resit > SIT_END) {
+        fellAt = null;
+        // A moment to myself before any visitor
+        if (nextVisit !== null) nextVisit = Math.max(nextVisit, now + 8000);
+      }
+      const since = fellAt !== null && resit !== null ? resit : t - haulEnd;
       const settled = since > SIT_END;
 
       // Now and then, once I'm settled, a visitor
       let scene: Scene | null = null;
-      if (settled && !visit) {
+      if (settled && !visit && !poked) {
         if (wanted || (nextVisit !== null && now >= nextVisit))
           visit = startVisit(now);
         else if (nextVisit === null) nextVisit = now + FIRST_VISIT_MS;
@@ -1737,15 +2236,26 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         }
       }
 
-      const pose = scene ? scene.pose : sampleSit(since);
+      const pose = poke ? poke.pose : scene ? scene.pose : sampleSit(since);
+      shownPose = pose;
       place.setAttribute(
         "transform",
-        scene ? placeAt(scene.hip, scene.dir) : PLACE_HOME,
+        scene
+          ? placeAt(scene.hip, scene.dir)
+          : poke?.drop
+            ? `${PLACE_HOME} translate(0 ${f(poke.drop)})`
+            : PLACE_HOME,
       );
+      // Fading as I drop away
+      place.style.opacity = poke?.drop
+        ? `${f(clamp(1 - (poke.drop - 12) / 40, 0, 1))}`
+        : "";
+      setPokeable(settled && !visit && fellAt === null && poked?.level !== 2);
       // Legs swing while I'm sitting with nothing to watch, and settle while
-      // I'm watching something
-      const watching = scene !== null;
-      swingAmp += ((settled && !watching ? 1 : 0) - swingAmp) * 0.03;
+      // I'm watching something (or quickly, when I'm poked)
+      const watching = scene !== null || poke !== null;
+      swingAmp +=
+        ((settled && !watching ? 1 : 0) - swingAmp) * (poke ? 0.2 : 0.03);
       const swing =
         !scene || scene.seated
           ? swingAmp *
@@ -1758,20 +2268,34 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       showThing(planeBack, plane?.behind ? plane : null);
       showThing(planeFront, plane && !plane.behind ? plane : null);
       showThing(starEl, scene?.star ?? null);
+      showThing(flybyEl, scene?.flyby ?? null);
+      moveLink(xLink(), scene?.spin ? `rotate(${f(scene.spin)}deg)` : null);
+      moveLink(
+        liLink(),
+        scene?.knock ? `translateY(${f(scene.knock)}px)` : null,
+      );
+      if (scene?.flyby) {
+        // The propeller spinning
+        const long = Math.sin(now / 18) > 0;
+        longBlade.setAttribute("display", long ? "inline" : "none");
+        shortBlade.setAttribute("display", long ? "none" : "inline");
+      }
 
       // Looking at whatever's flying past, or at the cursor once I'm
       // settled. The face swaps drawings at once, the tilt and eyes ease.
-      const thing = scene?.star ?? plane;
-      const target: Look = scene
-        ? scene.look === "thing"
-          ? thing
-            ? aimAt(thing.x, thing.y, pose, scene.hip, scene.dir)
-            : AHEAD
-          : scene.look
-        : settled
-          ? lookAt(pose)
-          : AHEAD;
-      const ease = scene?.star ? 0.35 : 0.15;
+      const thing = scene?.star ?? scene?.flyby ?? plane;
+      const target: Look = poke
+        ? poke.look
+        : scene
+          ? scene.look === "thing"
+            ? thing
+              ? aimAt(thing.x, thing.y, pose, scene.hip, scene.dir)
+              : AHEAD
+            : scene.look
+          : settled
+            ? lookAt(pose)
+            : AHEAD;
+      const ease = scene?.star || poke ? 0.35 : 0.15;
       look.view = target.view;
       look.tilt += (target.tilt - look.tilt) * ease;
       look.ex += (target.ex - look.ex) * 0.2;
@@ -1784,6 +2308,8 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener(VISITOR_EVENT, onSummon);
+      moved.forEach((el) => (el.style.transform = ""));
+      hit.removeEventListener("pointerdown", onPoke);
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", onLeave);
     };
@@ -1813,6 +2339,9 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       </defs>
       <g data-thing="star" display="none">
         <ShootingStar tail={`${clipId}-tail`} />
+      </g>
+      <g data-thing="flyby" display="none">
+        <Flyby />
       </g>
       <g data-root clipPath={`url(#${clipId})`}>
         <g data-thing="plane-back" display="none">
@@ -1853,6 +2382,19 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
           <PaperPlane />
         </g>
       </g>
+      {/* Where you can poke me: a little bigger than me, for fingers */}
+      <rect
+        data-hit
+        display="none"
+        x={2}
+        y={-4}
+        width={42}
+        height={60}
+        fill="none"
+        stroke="none"
+        pointerEvents="all"
+        style={{ cursor: "pointer", touchAction: "manipulation" }}
+      />
     </svg>
   );
 };
