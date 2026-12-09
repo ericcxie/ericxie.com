@@ -15,16 +15,20 @@ import {
   UserIcon,
 } from "@heroicons/react/24/outline";
 import {
+  ArrowLeft,
   Bird,
   Bug,
   Calculator,
   CalendarClock,
+  ChevronRight,
   Fish,
   Flower2,
+  PersonStanding,
   Plane,
   Send,
   Snowflake,
   Sparkles,
+  WandSparkles,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { FaXTwitter } from "react-icons/fa6";
@@ -158,6 +162,15 @@ function formatNumber(n: number): string {
   return rounded.toLocaleString("en-US", { maximumFractionDigits: 10 });
 }
 
+// Raycast-style pages: some commands live in a folder that opens as its own
+// list, with a way back
+type Page = "root" | "little-guy" | "modes";
+const PAGE_TITLES: Record<Page, string> = {
+  root: "",
+  "little-guy": "Little guy",
+  modes: "Modes",
+};
+
 type CommandItem = {
   id: string;
   label: string;
@@ -167,6 +180,11 @@ type CommandItem = {
   perform: () => void;
   subtitle?: string;
   closeOnSelect?: boolean;
+  // Lives in this folder rather than the main list (searching from the main
+  // list still finds it)
+  page?: Page;
+  // Opens this folder
+  opens?: Page;
 };
 
 export default function CommandPalette({
@@ -184,6 +202,7 @@ export default function CommandPalette({
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState<Page>("root");
   const [activeIndex, setActiveIndex] = useState(0);
   const [copied, setCopied] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -194,6 +213,14 @@ export default function CommandPalette({
   const close = useCallback(() => {
     setOpen(false);
     setQuery("");
+    setPage("root");
+  }, []);
+
+  const openPage = useCallback((next: Page) => {
+    setPage(next);
+    setQuery("");
+    setActiveIndex(0);
+    inputRef.current?.focus();
   }, []);
 
   const copy = useCallback((text: string) => {
@@ -316,8 +343,9 @@ export default function CommandPalette({
       },
       {
         id: "toggle-snow",
-        label: isSnowing ? "Stop the snow" : "Let it snow",
-        section: "General",
+        label: isSnowing ? "Stop the snow" : "Snow mode",
+        section: "Modes",
+        page: "modes",
         keywords: ["snow", "let it snow", "stop the snow", "christmas", "xmas"],
         icon: <Snowflake className="h-5 w-5" />,
         perform: () => {
@@ -326,9 +354,28 @@ export default function CommandPalette({
         },
       },
       {
+        id: "folder-modes",
+        label: "Modes",
+        section: "General",
+        keywords: ["modes", "snow", "zen", "christmas", "pond"],
+        icon: <WandSparkles className="h-5 w-5" />,
+        opens: "modes",
+        perform: () => openPage("modes"),
+      },
+      {
+        id: "folder-little-guy",
+        label: "Little guy",
+        section: "General",
+        keywords: ["little guy", "figure", "visitor", "send", "summon"],
+        icon: <PersonStanding className="h-5 w-5" />,
+        opens: "little-guy",
+        perform: () => openPage("little-guy"),
+      },
+      {
         id: "paper-plane",
         label: "Throw a paper airplane",
-        section: "General",
+        section: "Little guy",
+        page: "little-guy",
         keywords: ["paper", "plane", "airplane", "aeroplane", "throw", "fly"],
         icon: <Send className="h-5 w-5" />,
         perform: () => summon("plane"),
@@ -336,7 +383,8 @@ export default function CommandPalette({
       {
         id: "flyby",
         label: "Fly a plane over",
-        section: "General",
+        section: "Little guy",
+        page: "little-guy",
         keywords: ["plane", "airplane", "propeller", "fly", "flyover", "sky"],
         icon: <Plane className="h-5 w-5" />,
         perform: () => summon("flyby"),
@@ -344,7 +392,8 @@ export default function CommandPalette({
       {
         id: "butterfly",
         label: "Send a butterfly",
-        section: "General",
+        section: "Little guy",
+        page: "little-guy",
         keywords: ["butterfly", "bug", "insect", "flutter", "visitor"],
         icon: <Flower2 className="h-5 w-5" />,
         perform: () => summon("butterfly"),
@@ -352,7 +401,8 @@ export default function CommandPalette({
       {
         id: "bird",
         label: "Send a bird",
-        section: "General",
+        section: "Little guy",
+        page: "little-guy",
         keywords: ["bird", "tweet", "fly", "visitor"],
         icon: <Bird className="h-5 w-5" />,
         perform: () => summon("bird"),
@@ -360,7 +410,8 @@ export default function CommandPalette({
       {
         id: "dragonfly",
         label: "Send a dragonfly",
-        section: "General",
+        section: "Little guy",
+        page: "little-guy",
         keywords: ["dragonfly", "bug", "insect", "fly", "visitor"],
         icon: <Bug className="h-5 w-5" />,
         perform: () => summon("dragonfly"),
@@ -368,7 +419,8 @@ export default function CommandPalette({
       {
         id: "shooting-star",
         label: "Wish on a shooting star",
-        section: "General",
+        section: "Little guy",
+        page: "little-guy",
         keywords: ["shooting", "star", "meteor", "wish", "night", "sky"],
         icon: <Sparkles className="h-5 w-5" />,
         perform: () => summon("star"),
@@ -376,7 +428,8 @@ export default function CommandPalette({
       {
         id: "toggle-zen",
         label: isZen ? "Leave the pond" : "Zen mode",
-        section: "General",
+        section: "Modes",
+        page: "modes",
         keywords: ["zen", "zen mode", "pond", "koi", "calm", "relax", "leave"],
         icon: <Fish className="h-5 w-5" />,
         perform: () => {
@@ -387,6 +440,7 @@ export default function CommandPalette({
     ];
   }, [
     router,
+    openPage,
     resolvedTheme,
     setTheme,
     close,
@@ -434,15 +488,23 @@ export default function CommandPalette({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    const matches = items.filter((item) => {
+    // In a folder: just its commands. At the top: the main list, though a
+    // search reaches into the folders too.
+    const here =
+      page === "root"
+        ? q
+          ? items
+          : items.filter((item) => !item.page)
+        : items.filter((item) => item.page === page);
+    if (!q) return here;
+    const matches = here.filter((item) => {
       const haystack = [item.label, item.section, ...(item.keywords ?? [])]
         .join(" ")
         .toLowerCase();
       return haystack.includes(q);
     });
-    return [...dynamicItems, ...matches];
-  }, [items, query, dynamicItems]);
+    return page === "root" ? [...dynamicItems, ...matches] : matches;
+  }, [items, query, dynamicItems, page]);
 
   // Group filtered results by section while preserving order.
   const sections = useMemo(() => {
@@ -463,7 +525,7 @@ export default function CommandPalette({
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [query]);
+  }, [query, page]);
 
   // Global ⌘K / Ctrl+K listener.
   useEffect(() => {
@@ -495,9 +557,16 @@ export default function CommandPalette({
   }, [open]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // Back out of a folder first, then close
     if (e.key === "Escape") {
       e.preventDefault();
-      close();
+      if (page !== "root") openPage("root");
+      else close();
+      return;
+    }
+    if (e.key === "Backspace" && !query && page !== "root") {
+      e.preventDefault();
+      openPage("root");
       return;
     }
     if (e.key === "ArrowDown") {
@@ -554,12 +623,28 @@ export default function CommandPalette({
           >
             {/* Search input */}
             <div className="flex items-center gap-3 border-b border-black/10 px-4 dark:border-white/10">
-              <MagnifyingGlassIcon className="h-5 w-5 shrink-0 text-text-light-body dark:text-text-dark-headerDark" />
+              {page === "root" ? (
+                <MagnifyingGlassIcon className="h-5 w-5 shrink-0 text-text-light-body dark:text-text-dark-headerDark" />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openPage("root")}
+                  aria-label="Back"
+                  className="-ml-1 flex shrink-0 items-center gap-1.5 rounded-md bg-stone-200 py-1 pl-1.5 pr-2 text-sm text-text-light-header transition-colors hover:bg-stone-300 dark:bg-stone-800/80 dark:text-text-dark-header dark:hover:bg-stone-700"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  {PAGE_TITLES[page]}
+                </button>
+              )}
               <input
                 ref={inputRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search..."
+                placeholder={
+                  page === "root"
+                    ? "Search..."
+                    : `Search ${PAGE_TITLES[page].toLowerCase()}...`
+                }
                 className="w-full bg-transparent py-4 text-base text-text-light-header outline-none placeholder:text-text-light-body dark:text-text-dark-header dark:placeholder:text-text-dark-headerDark"
                 autoComplete="off"
                 spellCheck={false}
@@ -569,9 +654,13 @@ export default function CommandPalette({
               </kbd>
             </div>
 
-            {/* Results */}
-            <div
+            {/* Results; a folder slides in from the right, and back out */}
+            <motion.div
+              key={page}
               ref={listRef}
+              initial={{ opacity: 0, x: page === "root" ? -12 : 12 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
               className="max-h-[min(60vh,380px)] overflow-y-auto p-2"
             >
               {sections.length === 0 ? (
@@ -613,13 +702,16 @@ export default function CommandPalette({
                                 : item.subtitle}
                             </span>
                           )}
+                          {item.opens && (
+                            <ChevronRight className="h-4 w-4 shrink-0 text-text-light-body dark:text-text-dark-headerDark" />
+                          )}
                         </button>
                       );
                     })}
                   </div>
                 ))
               )}
-            </div>
+            </motion.div>
           </motion.div>
         </motion.div>
       )}
