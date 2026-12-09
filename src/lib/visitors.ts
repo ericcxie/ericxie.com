@@ -12,10 +12,13 @@ const KINDS = [
   "spin",
   "knock",
   "stretch",
+  "explore",
 ] as const;
 export type Visitor = (typeof KINDS)[number];
 
 export const VISITOR_EVENT = "summon-visitor";
+// Hold the project cards still (true) while he's down on them, or let them go
+export const CARDS_EVENT = "little-guy-cards";
 const PENDING = "summon-visitor";
 
 export const summonVisitor = (kind: Visitor) => {

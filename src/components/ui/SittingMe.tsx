@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import {
+  CARDS_EVENT,
   VISITOR_EVENT,
   type Visitor,
   takeVisitorRequest,
@@ -73,8 +74,8 @@ const SHIRT =
 const WAIST = "M11.96 36.2 C14.03 36.7 16.25 36.6 18.62 36.1";
 
 // The head from each angle, before it's lowered onto the neck
-type View = "ahead" | "three" | "front" | "back";
-const VIEWS: View[] = ["ahead", "three", "front", "back"];
+type View = "ahead" | "three" | "front" | "back" | "behind";
+const VIEWS: View[] = ["ahead", "three", "front", "back", "behind"];
 const HEAD_AHEAD =
   "M15.2 5.4 C18 5.3 19.4 7.2 19.4 9.3 C19.5 10.1 20.4 10.7 20.3 11.3 C20.2 11.8 19.5 11.9 19.4 12.4 C19.3 14 18.4 15.4 16.4 15.6 C13.8 15.9 11.1 14.4 10.8 11 C10.5 7.6 12.4 5.5 15.2 5.4 Z";
 const HAIR_AHEAD =
@@ -88,6 +89,9 @@ const EAR_THREE = "M13 10.5 C11.7 10.3 11.6 12.6 13 12.4";
 const TUFT_THREE = "M15.8 6.2 Q16.4 4.3 18.6 4.8";
 const HEAD_FRONT =
   "M15.3 5.4 C18 5.4 19.7 7.4 19.7 10.4 C19.7 13.6 17.8 15.7 15.3 15.7 C12.8 15.7 10.9 13.6 10.9 10.4 C10.9 7.4 12.6 5.4 15.3 5.4 Z";
+// The back of my head, from behind: mostly hair, down to the nape
+const HAIR_BEHIND =
+  "M10.95 11.7 C10.7 7.6 12.6 5.4 15.3 5.4 C18 5.4 19.9 7.6 19.65 11.7 C18.5 13.1 16.9 12.9 15.3 13.4 C13.7 12.9 12.1 13.1 10.95 11.7 Z";
 const HAIR_FRONT =
   "M10.6 10.8 C10.2 7.2 12.2 4.5 15.3 4.5 C18.4 4.5 20.4 7.2 20 10.8 C19.6 9.4 19.2 8.6 18.4 8.2 C17 8.8 15.4 8.6 14.4 7.6 C13.6 8.6 12.4 9 11.6 8.8 C11.1 9.4 10.8 10 10.6 10.8 Z";
 const EAR_LEFT = "M11 10.4 C10 10.3 10 12.3 11 12.2";
@@ -871,6 +875,14 @@ type Scene = {
   knock?: number;
   // A butterfly, a bird or a dragonfly
   critter?: Critter | null;
+  // Off exploring: how far below the line I am, front-on on the ladder,
+  // the ladder itself, whether I'm on the cards (so I ride along if they
+  // move), and the drawing I'm poking and where
+  y?: number;
+  front?: Front | null;
+  ladder?: Ladder | null;
+  onCards?: boolean;
+  prod?: Prod | null;
 };
 type Act = [number, (u: number) => Scene];
 
@@ -1346,6 +1358,592 @@ const planStretch = (): Act[] => [
   ],
 ];
 
+// Going exploring. Now and then, when I'm bored, I fetch a folding ladder
+// from behind the end of the line, carry it along to above the project
+// cards, let it down onto them and climb down, my back to you. Down there I
+// tap a drawing so it plays, sit on a card's edge with my legs dangling, and
+// hop the gap to the next card. Then I climb back up, pull the ladder up
+// after me, put it away and sit back down.
+
+// The ladder: its middle, its top and its bottom, in the viewBox's units
+type Ladder = { x: number; top: number; bottom: number; alpha: number };
+// Half its width, between rungs, its length folded, how far it stands up
+// past the line, and how fast I climb (units a second)
+const RAIL = 5.4;
+const RUNG = 7;
+const FOLDED = 16;
+const ABOVE_LINE = 7;
+const CLIMB_SPEED = 24;
+type Span = [number, number];
+// Where things are, measured as I set off: the ladder's middle, the cards'
+// top edge, and for the card the ladder stands on and the one to its left
+// (if I can hop to it), all of the card and the part I can walk on
+type Walk = {
+  ladder: number;
+  floor: number;
+  landing: { card: Span; walk: Span };
+  next: { card: Span; walk: Span } | null;
+};
+// Poking a drawing: which card (0 is the landing, 1 the next) and where on
+// it, as fractions of its width and height
+type Prod = { card: 0 | 1; x: number; y: number };
+
+// On the ladder, back to you, `dy` below standing on the line. Hands and
+// feet take turns on the rungs as I go.
+const onLadder = (dy: number): Front => {
+  const s = Math.sin((dy / (2 * RUNG)) * 2 * Math.PI);
+  const up0 = Math.max(0, s) * 4.5;
+  const up1 = Math.max(0, -s) * 4.5;
+  return {
+    ty: -21.4 + dy,
+    tilt: 0,
+    head: "behind",
+    hand: [
+      [10.1, dy - 1.5 + 2.5 * s],
+      [20.9, dy - 1.5 - 2.5 * s],
+    ],
+    elb: [
+      [7.2, dy + 6.5 + 1.2 * s],
+      [23.6, dy + 6.5 - 1.2 * s],
+    ],
+    knee: [
+      [11.4 - up0 * 0.3, dy + 27.5 - up0],
+      [19.2 + up1 * 0.3, dy + 27.5 - up1],
+    ],
+    ank: [
+      [12.4, dy + 38.4 - up0],
+      [18.2, dy + 38.4 - up1],
+    ],
+  };
+};
+// Standing, back to you, `dy` below the line
+const backTo = (dy: number): Front => {
+  const n = frontNums({ ...STOOD, head: "behind" });
+  // ty, then the y of each point
+  return fromNums(
+    n.map((v, k) => (k === 0 || (k >= 2 && k % 2 === 1) ? v + dy : v)),
+    "behind",
+  );
+};
+const mixFront = (a: Front, b: Front, u: number): Front => {
+  const na = frontNums(a);
+  const nb = frontNums(b);
+  return fromNums(
+    na.map((v, k) => v + (nb[k] - v) * u),
+    u < 0.5 ? a.head : b.head,
+  );
+};
+
+// Holding the folded ladder down by my side, reaching out to it where it
+// stands, crouching to tap a card, and hopping
+const CARRY = withHands({}, [19, 22]);
+const carrying = (ph: number) => {
+  const p = walking(ph);
+  [p.sh, p.el] = armTo(p, 0, [19, 22]);
+  return p;
+};
+const PLANT = withHands({ lean: 10 }, [24.2, 34]);
+const PULL_UP = withHands({ lean: 3 }, [23, 14]);
+const TAP_UP = withHands(
+  { hy: -14, lean: 24, ax: 18.5, fax: 12.5 },
+  [28.5, 34.5],
+);
+const TAP_DOWN = withHands(
+  { hy: -14, lean: 26, ax: 18.5, fax: 12.5 },
+  [29.5, 38.4],
+);
+const HOP_CROUCH = pose({ hy: -18.2, lean: 9, ax: 16.5, fax: 13.5 });
+const HOP_AIR = withHands(
+  {
+    hy: -22,
+    lean: 4,
+    ax: 18,
+    ay: 35.5,
+    fax: 11.5,
+    fay: 36.8,
+    toe: -10,
+    ftoe: 6,
+  },
+  [22, 12],
+  [9, 13],
+);
+// Three clacks as it unfolds: quick at each, still between
+const clacks = (u: number) => {
+  const n = Math.min(2, Math.floor(u * 3));
+  return (n + smooth(clamp((u * 3 - n) * 1.6, 0, 1))) / 3;
+};
+
+const planExplore = (w: Walk): Act[] => {
+  const line = LINE_END;
+  const D = w.floor - line;
+  const S = w.ladder;
+  // Where I stand beside it on the line, and where I keep it, round the end
+  const beside = S + 9;
+  const fetchAt = HOME - 6;
+  const standing = (bottom: number): Ladder => ({
+    x: S,
+    top: line - ABOVE_LINE,
+    bottom,
+    alpha: 1,
+  });
+  const down = standing(w.floor);
+  const short = line - ABOVE_LINE + FOLDED;
+  // In my near hand, hanging down
+  const carried = (p: Pose, hip: number, dir: 1 | -1, y = 0): Ladder => {
+    const [hx, hy] = handAt(p);
+    return {
+      x: toBox(hx, hip, dir),
+      top: hy - 2 + y,
+      bottom: hy - 2 + y + FOLDED,
+      alpha: 1,
+    };
+  };
+  const between = (a: Ladder, b: Ladder, u: number): Ladder => ({
+    x: a.x + (b.x - a.x) * u,
+    top: a.top + (b.top - a.top) * u,
+    bottom: a.bottom + (b.bottom - a.bottom) * u,
+    alpha: a.alpha + (b.alpha - a.alpha) * u,
+  });
+  const onCard = (o: Partial<Scene>) =>
+    afoot({ y: D, onCards: true, ladder: down, ...o });
+
+  // Walking along the cards
+  const walkTo = (from: number, to: number, look: Look = AHEAD): Act => [
+    (Math.abs(to - from) / STROLL_SPEED) * 1000,
+    (u) =>
+      onCard({
+        pose: walking((Math.abs(to - from) / 40) * u),
+        hip: from + (to - from) * smooth(u),
+        dir: to < from ? -1 : 1,
+        look,
+      }),
+  ];
+  // Hopping from one card to the next, facing the way I'm going
+  const hop = (from: number, to: number): Act[] => {
+    const dir = to < from ? -1 : 1;
+    return [
+      [
+        240,
+        (u) =>
+          onCard({
+            pose: mix(STAND, HOP_CROUCH, smooth(u)),
+            hip: from,
+            dir,
+            look: DOWNISH,
+          }),
+      ],
+      [
+        460,
+        (u) =>
+          onCard({
+            pose: mix(
+              HOP_AIR,
+              STAND,
+              u < 0.5 ? 0 : smooth((u - 0.5) * 2) * 0.6,
+            ),
+            hip: from + (to - from) * u,
+            y: D - 11 * Math.sin(Math.PI * u),
+            dir,
+            look: DOWNISH,
+          }),
+      ],
+      [
+        320,
+        (u) =>
+          onCard({
+            pose: mix(HOP_CROUCH, STAND, smooth(u)),
+            hip: to,
+            dir,
+            look: AHEAD,
+          }),
+      ],
+    ];
+  };
+  // Tapping the card three times at `at`, then watching the drawing play.
+  // The pointer I'm making sweeps across it so it answers.
+  const poke = (card: 0 | 1, span: Span, at: number): Act[] => {
+    const hip = at + 13.9;
+    const fx = clamp((at - span[0]) / (span[1] - span[0]), 0.1, 0.9);
+    const sweep = (t: number): Prod => ({
+      card,
+      x: clamp(fx + 0.3 * Math.sin(t * 2.2), 0.08, 0.92),
+      y: 0.5 + 0.18 * Math.sin(t * 1.3),
+    });
+    const tap = (k: number): Act[] => [
+      [
+        120,
+        (u) =>
+          onCard({
+            pose: mix(TAP_UP, TAP_DOWN, u * u),
+            hip,
+            look: DOWNISH,
+            prod: sweep(k),
+          }),
+      ],
+      [
+        150,
+        (u) =>
+          onCard({
+            pose: mix(TAP_DOWN, TAP_UP, smooth(u)),
+            hip,
+            look: DOWNISH,
+            prod: sweep(k + 0.3),
+          }),
+      ],
+    ];
+    return [
+      [
+        350,
+        (u) =>
+          onCard({ pose: mix(STAND, TAP_UP, smooth(u)), hip, look: DOWNISH }),
+      ],
+      ...tap(0),
+      ...tap(0.6),
+      ...tap(1.2),
+      [
+        450,
+        (u) =>
+          onCard({
+            pose: mix(TAP_UP, STAND, smooth(u)),
+            hip,
+            look: DOWNISH,
+            prod: sweep(1.5 + u * 0.4),
+          }),
+      ],
+      [
+        2200,
+        (u) =>
+          onCard({
+            pose: STAND,
+            hip,
+            look: { ...DOWNISH, tilt: 16 },
+            prod: sweep(1.9 + u * 2.6),
+          }),
+      ],
+    ];
+  };
+  // Sitting on the edge, legs dangling into the card, looking down at it
+  const sitAt = (at: number): Act[] => [
+    [300, () => onCard({ pose: STAND, hip: at })],
+    [SIT_END, (u) => onCard({ pose: sampleSit(u * SIT_END), hip: at })],
+    [
+      4200,
+      (u) =>
+        onCard({
+          pose: SEATED,
+          hip: at,
+          seated: true,
+          look:
+            u < 0.7 ? AT_MY_FEET : { view: "front", tilt: 0, ex: 0, ey: 0.1 },
+        }),
+    ],
+    [1700, (u) => onCard({ pose: sampleSit(SIT_END * (1 - u)), hip: at })],
+  ];
+
+  // Down there: what I'll do, and where I'll go
+  const A = w.landing;
+  const B = w.next;
+  const mid = (sp: Span) => (sp[0] + sp[1]) / 2;
+  const trip: Act[] = [];
+  let at = S;
+  const go = (to: number) => {
+    if (Math.abs(to - at) > 1) trip.push(walkTo(at, to));
+    at = to;
+  };
+  // Somewhere on a span, clear of its ends
+  const inside = (sp: Span, x: number) => clamp(x, sp[0] + 12, sp[1] - 12);
+  if (B) {
+    let poked = false;
+    if (Math.random() < 0.5) {
+      const tapAt = inside(A.walk, mid(A.card) - 13.9);
+      go(tapAt + 13.9);
+      trip.push(...poke(0, A.card, tapAt));
+      poked = true;
+    }
+    // To the left edge, and over the gap
+    const edgeA = A.card[0] + 7;
+    const edgeB = B.card[1] - 7;
+    go(edgeA);
+    trip.push(...hop(edgeA, edgeB));
+    at = edgeB;
+    if (poked || Math.random() < 0.5) {
+      const sitHere = inside(B.walk, edgeB - 30);
+      go(sitHere);
+      trip.push(...sitAt(sitHere));
+    } else {
+      const tapAt = inside(B.walk, mid(B.card) - 13.9);
+      go(tapAt + 13.9);
+      trip.push(...poke(1, B.card, tapAt));
+    }
+    // Back over, and to the ladder
+    go(edgeB);
+    trip.push(...hop(edgeB, edgeA));
+    at = edgeA;
+    go(S);
+  } else {
+    const tapAt = inside(A.walk, mid(A.card) - 13.9);
+    go(tapAt + 13.9);
+    trip.push(...poke(0, A.card, tapAt));
+    const sitHere = inside(A.walk, at - 40);
+    go(sitHere);
+    trip.push(...sitAt(sitHere));
+    go(S);
+  }
+
+  const climbMs = (D / CLIMB_SPEED) * 1000;
+  return [
+    // Bored; up, and round behind the end of the line for the ladder
+    [1200, (u) => seat({ look: u < 0.4 ? AHEAD : DOWNISH })],
+    getUp(() => AHEAD),
+    [250, () => afoot({ pose: STAND, dir: 1 })],
+    [
+      450,
+      (u) =>
+        afoot({
+          pose: mix(STAND, REACH_ROUND, smooth(u)),
+          hip: HOME - 6 * smooth(u),
+          dir: 1,
+        }),
+    ],
+    [
+      650,
+      (u) => {
+        const p = mix(REACH_ROUND, PULL_UP, smooth(u));
+        const l = carried(p, fetchAt, 1, 14 * (1 - smooth(u)));
+        return afoot({
+          pose: p,
+          hip: fetchAt,
+          dir: 1,
+          ladder: { ...l, alpha: clamp(u * 3, 0, 1) },
+        });
+      },
+    ],
+    [
+      350,
+      (u) => {
+        const p = mix(PULL_UP, CARRY, smooth(u));
+        return afoot({
+          pose: p,
+          hip: fetchAt,
+          dir: 1,
+          ladder: carried(p, fetchAt, 1),
+        });
+      },
+    ],
+    // Turn, and carry it along the line
+    [
+      200,
+      () =>
+        afoot({
+          pose: CARRY,
+          hip: fetchAt,
+          dir: -1,
+          ladder: carried(CARRY, fetchAt, -1),
+        }),
+    ],
+    [
+      (Math.abs(fetchAt - beside) / STROLL_SPEED) * 1000,
+      (u) => {
+        const p = carrying((Math.abs(fetchAt - beside) / 40) * u);
+        const hip = fetchAt + (beside - fetchAt) * smooth(u);
+        return afoot({
+          pose: p,
+          hip,
+          dir: -1,
+          ladder: carried(p, hip, -1),
+          look: AHEAD,
+        });
+      },
+    ],
+    // Stand it on the line and let it down onto the cards: clack, clack, clack
+    [
+      500,
+      (u) => {
+        const p = mix(CARRY, PLANT, smooth(u));
+        return afoot({
+          pose: p,
+          hip: beside,
+          ladder: between(
+            carried(CARRY, beside, -1),
+            standing(short),
+            smooth(u),
+          ),
+          look: DOWNISH,
+        });
+      },
+    ],
+    [
+      1200,
+      (u) =>
+        afoot({
+          pose: PLANT,
+          hip: beside,
+          ladder: standing(short + (w.floor - short) * clacks(u)),
+          look: { ...DOWNISH, tilt: 18 },
+        }),
+    ],
+    [
+      300,
+      (u) =>
+        afoot({
+          pose: mix(PLANT, STAND, smooth(u)),
+          hip: beside,
+          ladder: down,
+        }),
+    ],
+    // Onto it, and down, back to you
+    [
+      260,
+      (u) =>
+        afoot({
+          pose: walking(0.25 * u),
+          hip: beside + (S - beside) * smooth(u),
+          ladder: down,
+        }),
+    ],
+    [
+      400,
+      (u) =>
+        afoot({
+          hip: S,
+          front: mixFront(backTo(0), onLadder(0), smooth(u)),
+          ladder: down,
+        }),
+    ],
+    [climbMs, (u) => afoot({ hip: S, front: onLadder(D * u), ladder: down })],
+    [
+      350,
+      (u) =>
+        afoot({
+          hip: S,
+          front: mixFront(onLadder(D), backTo(D), smooth(u)),
+          ladder: down,
+        }),
+    ],
+    // Off the bottom rung, a look along the cards
+    [500, () => onCard({ pose: STAND, hip: S, look: AHEAD })],
+    ...trip,
+    // Back up
+    [300, () => onCard({ pose: STAND, hip: S, dir: 1 })],
+    [
+      350,
+      (u) =>
+        afoot({
+          hip: S,
+          front: mixFront(backTo(D), onLadder(D), smooth(u)),
+          ladder: down,
+        }),
+    ],
+    [
+      climbMs,
+      (u) => afoot({ hip: S, front: onLadder(D * (1 - u)), ladder: down }),
+    ],
+    [
+      400,
+      (u) =>
+        afoot({
+          hip: S,
+          front: mixFront(onLadder(0), backTo(0), smooth(u)),
+          ladder: down,
+        }),
+    ],
+    // Step off to the side, and pull it up after me
+    [
+      260,
+      (u) =>
+        afoot({
+          pose: walking(0.25 * u),
+          hip: S + (beside - S) * smooth(u),
+          dir: 1,
+          ladder: down,
+        }),
+    ],
+    [200, () => afoot({ pose: STAND, hip: beside, ladder: down })],
+    [
+      300,
+      (u) =>
+        afoot({
+          pose: mix(STAND, PLANT, smooth(u)),
+          hip: beside,
+          ladder: down,
+        }),
+    ],
+    [
+      900,
+      (u) =>
+        afoot({
+          pose: PLANT,
+          hip: beside,
+          ladder: standing(w.floor + (short - w.floor) * smooth(u)),
+          look: { ...DOWNISH, tilt: 18 },
+        }),
+    ],
+    [
+      450,
+      (u) => {
+        const p = mix(PLANT, CARRY, smooth(u));
+        return afoot({
+          pose: p,
+          hip: beside,
+          ladder: between(
+            standing(short),
+            carried(CARRY, beside, -1),
+            smooth(u),
+          ),
+        });
+      },
+    ],
+    // Carry it back, and put it away round the end
+    [
+      200,
+      () =>
+        afoot({
+          pose: CARRY,
+          hip: beside,
+          dir: 1,
+          ladder: carried(CARRY, beside, 1),
+        }),
+    ],
+    [
+      (Math.abs(fetchAt - beside) / STROLL_SPEED) * 1000,
+      (u) => {
+        const p = carrying((Math.abs(fetchAt - beside) / 40) * u);
+        const hip = beside + (fetchAt - beside) * smooth(u);
+        return afoot({
+          pose: p,
+          hip,
+          dir: 1,
+          ladder: carried(p, hip, 1),
+          look: AHEAD,
+        });
+      },
+    ],
+    [
+      600,
+      (u) => {
+        const p = mix(CARRY, REACH_ROUND, smooth(u));
+        const l = carried(p, fetchAt, 1, 14 * smooth(u));
+        return afoot({
+          pose: p,
+          hip: fetchAt,
+          dir: 1,
+          ladder: { ...l, alpha: clamp((1 - u) * 3, 0, 1) },
+        });
+      },
+    ],
+    [
+      400,
+      (u) =>
+        afoot({
+          pose: mix(REACH_ROUND, STAND, smooth(u)),
+          hip: fetchAt,
+          dir: 1,
+        }),
+    ],
+    ...backToSit(fetchAt),
+  ];
+};
+
 // Little things that fly to me: a butterfly that lands on my head, a bird
 // that hops up beside me on the line, and a dragonfly that darts right up
 // to my face. Each is one act, scripted by the millisecond. Their wings
@@ -1746,6 +2344,11 @@ const stirAt = (ms: number, from: Pose): Napping => {
 
 // How often visitors come, once I'm sitting
 const FIRST_VISIT_MS = 12000;
+// Exploring: not in the first minute, at most every few minutes, and only
+// sometimes when I'm bored
+const EXPLORE_AFTER_MS = 60000;
+const EXPLORE_EVERY_MS = 180000;
+const EXPLORE_ODDS = 0.2;
 const VISIT_EVERY_MS: Pt = [30000, 45000];
 const isNight = () => {
   const h = new Date().getHours();
@@ -2101,6 +2704,13 @@ const Head = ({
           [17, 11.3],
         ]}
       />
+    </g>
+    {/* From behind, on the ladder */}
+    <g data-view="behind" display={view === "behind" ? undefined : "none"}>
+      <path d={EAR_LEFT} className={fill} strokeWidth={1} />
+      <path d={EAR_RIGHT} className={fill} strokeWidth={1} />
+      <path d={HEAD_FRONT} className={fill} strokeWidth={1.1} />
+      <path d={HAIR_BEHIND} fill="currentColor" stroke="none" />
     </g>
     {/* Looking back over my shoulder: the three-quarter view, mirrored */}
     <g data-view="back" display={view === "back" ? undefined : "none"}>
@@ -2513,13 +3123,20 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     });
     const torsos = front.querySelectorAll("[data-ft]");
     let showingFront = true;
-    const setFront = (on: boolean) => {
-      if (on === showingFront) return;
-      showingFront = on;
-      front.setAttribute("display", on ? "inline" : "none");
-      side.setAttribute("display", on ? "none" : "inline");
-      if (on) root.setAttribute("clip-path", `url(#${clipId})`);
-      else root.removeAttribute("clip-path");
+    let clipped = true;
+    // Front-on for climbing; the line hides what's below it, except on the
+    // ladder
+    const setFront = (on: boolean, clip = on) => {
+      if (on !== showingFront) {
+        showingFront = on;
+        front.setAttribute("display", on ? "inline" : "none");
+        side.setAttribute("display", on ? "none" : "inline");
+      }
+      if (clip !== clipped) {
+        clipped = clip;
+        if (clip) root.setAttribute("clip-path", `url(#${clipId})`);
+        else root.removeAttribute("clip-path");
+      }
     };
     const applyFront = (q: Front) => {
       const out = frontFor(q);
@@ -2745,6 +3362,116 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       if (!ledge || !scale) return -560;
       return (ledge.getBoundingClientRect().left - box.left) / scale - 30;
     };
+    // Exploring: the project cards, held still while I'm down there
+    const holdCards = (on: boolean) =>
+      window.dispatchEvent(new CustomEvent(CARDS_EVENT, { detail: on }));
+    // The drawings I might poke, and one card's left edge when I set off,
+    // so I can ride along if they're dragged while I'm on them
+    let walkStages: (HTMLElement | null)[] = [];
+    let walkRef: { el: HTMLElement; left: number } | null = null;
+    const measureWalk = (): Walk | null => {
+      const cardsEl = document.querySelector<HTMLElement>("[data-cards]");
+      const box = svg.getBoundingClientRect();
+      const scale = box.width / LINE_END;
+      if (!cardsEl || !scale) return null;
+      const r = cardsEl.getBoundingClientRect();
+      // Only when the cards are on screen with me
+      if (box.top < 64 || r.top > window.innerHeight - 80) return null;
+      const X = (px: number) => (px - box.left) / scale;
+      // Not where the carousel fades out at its edges
+      const zone: Span = [
+        X(r.left + r.width * 0.2),
+        X(r.right - r.width * 0.2),
+      ];
+      const cards = Array.from(
+        cardsEl.querySelectorAll<HTMLElement>("[data-hairline]"),
+      )
+        .map((stage) => ({ stage, card: stage.parentElement! }))
+        .map((c) => ({ ...c, r: c.card.getBoundingClientRect() }))
+        .filter((c) => c.r.width > 0)
+        .sort((a, b) => a.r.left - b.r.left);
+      if (!cards.length) return null;
+      const spans = cards.map((c): Span => [X(c.r.left), X(c.r.right)]);
+      const clip = (sp: Span): Span => [
+        Math.max(sp[0], zone[0]),
+        Math.min(sp[1], zone[1]),
+      ];
+      const wide = (sp: Span) => sp[1] - sp[0] >= 40;
+      // The ladder goes down onto the right-most card I can see clearly
+      let i = spans.length - 1;
+      while (i >= 0 && !wide(clip(spans[i]))) i--;
+      if (i < 0) return null;
+      const walk = clip(spans[i]);
+      const ladder = walk[1] - 12;
+      // And the card to its left, if the gap between them is in the clear
+      const j = i - 1;
+      const next =
+        j >= 0 &&
+        wide(clip(spans[j])) &&
+        spans[i][0] - 10 > zone[0] &&
+        spans[i][0] - spans[j][1] < 40 &&
+        ladder - spans[i][0] > 30
+          ? { card: spans[j], walk: clip(spans[j]) }
+          : null;
+      walkStages = [cards[i].stage, next ? cards[j].stage : null];
+      walkRef = { el: cards[i].card, left: cards[i].r.left };
+      return {
+        ladder,
+        floor: (cards[i].r.top - box.top) / scale - 26,
+        landing: { card: spans[i], walk },
+        next,
+      };
+    };
+    // How far the cards have moved since I set off, in my units
+    const drift = () => {
+      if (!walkRef) return 0;
+      const scale = svg.getBoundingClientRect().width / LINE_END;
+      return scale
+        ? (walkRef.el.getBoundingClientRect().left - walkRef.left) / scale
+        : 0;
+    };
+    // Poking a drawing: a pointer that moves over it, as if you were
+    let prodding: HTMLElement | null = null;
+    const prod = (p: Prod | null) => {
+      const stage = p ? walkStages[p.card] : null;
+      if (prodding && prodding !== stage) {
+        prodding.dispatchEvent(
+          new PointerEvent("pointerleave", { pointerType: "mouse" }),
+        );
+        prodding = null;
+      }
+      if (!p || !stage) return;
+      prodding = stage;
+      const r = stage.getBoundingClientRect();
+      stage.dispatchEvent(
+        new PointerEvent("pointermove", {
+          pointerType: "mouse",
+          clientX: r.left + r.width * p.x,
+          clientY: r.top + r.height * p.y,
+        }),
+      );
+    };
+    const ladderEl = svg.querySelector("[data-ladder]")!;
+    const railsEl = svg.querySelector("[data-rails]")!;
+    const rungsEl = svg.querySelector("[data-rungs]")!;
+    const showLadder = (l: Ladder | null) => {
+      if (!l) {
+        ladderEl.setAttribute("display", "none");
+        return;
+      }
+      ladderEl.removeAttribute("display");
+      ladderEl.setAttribute("opacity", `${f(l.alpha)}`);
+      const [a, b] = [f(l.x - RAIL), f(l.x + RAIL)];
+      railsEl.setAttribute(
+        "d",
+        `M${a} ${f(l.top)}V${f(l.bottom)}M${b} ${f(l.top)}V${f(l.bottom)}`,
+      );
+      let d = "";
+      for (let y = l.top + 3; y < l.bottom - 1; y += RUNG)
+        d += `M${a} ${f(y)}H${b}`;
+      rungsEl.setAttribute("d", d);
+    };
+
     // The X and LinkedIn, for when I'm bored. I move the box each one sits
     // in, so the link itself still works while it spins or hops.
     const linkNamed = (name: string) => {
@@ -2805,7 +3532,10 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       el.style.transform = transform;
     };
 
-    let visit: { start: number; acts: Act[] } | null = null;
+    let visit: { start: number; acts: Act[]; exploring?: boolean } | null =
+      null;
+    // Not exploring straight away, and not too often
+    let exploreAfter = performance.now() + EXPLORE_AFTER_MS;
     let nextVisit: number | null = null;
     // One asked for from the command palette, waiting for its turn
     let wanted: Visitor | null = takeVisitorRequest();
@@ -2817,6 +3547,20 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       // The paper plane, the sky's own visitor (a shooting star by night, a
       // propeller plane by day), or something to do because I'm bored
       const r = Math.random();
+      // Now and then, off exploring instead
+      if (
+        wanted === "explore" ||
+        (!wanted && now >= exploreAfter && Math.random() < EXPLORE_ODDS)
+      ) {
+        wanted = null;
+        holdCards(true);
+        const walk = measureWalk();
+        if (walk) {
+          exploreAfter = now + EXPLORE_EVERY_MS;
+          return { start: now, acts: planExplore(walk), exploring: true };
+        }
+        holdCards(false);
+      }
       const kind: Visitor =
         wanted ??
         (r < 0.2
@@ -3012,7 +3756,6 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         frame = requestAnimationFrame(tick);
         return;
       }
-      setFront(false);
 
       if (!geom) {
         geom = measure();
@@ -3024,6 +3767,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
 
       if (beat) {
         // Hauling the links out
+        setFront(false);
         place.setAttribute("transform", placeAt(beat.hip, beat.dir));
         apply(jointsFor(beat.pose));
         if (beat.row !== null) {
@@ -3095,6 +3839,10 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       if (visit) {
         scene = sampleActs(visit.acts, now - visit.start);
         if (!scene) {
+          if (visit.exploring) {
+            holdCards(false);
+            walkRef = null;
+          }
           visit = null;
           const [lo, hi] = VISIT_EVERY_MS;
           nextVisit = now + lo + Math.random() * (hi - lo);
@@ -3117,10 +3865,15 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
               : scene.pose
             : resting?.pose ?? sampleSit(since);
       shownPose = pose;
+      // On the ladder I'm front-on; on the cards I ride along if they move
+      setFront(!!scene?.front, false);
+      if (scene?.front) applyFront(scene.front);
+      const hip = scene ? scene.hip + (scene.onCards ? drift() : 0) : HOME;
+      const below = scene?.y ? ` translate(0 ${f(scene.y)})` : "";
       place.setAttribute(
         "transform",
         scene
-          ? placeAt(scene.hip, scene.dir)
+          ? (scene.front ? placeAt(hip, 1) : placeAt(hip, scene.dir)) + below
           : poke?.drop
             ? `${PLACE_HOME} translate(0 ${f(poke.drop)})`
             : PLACE_HOME,
@@ -3153,6 +3906,8 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       showThing(starEl, scene?.star ?? null);
       showThing(flybyEl, scene?.flyby ?? null);
       showCritter(scene?.critter ?? null, now);
+      showLadder(scene?.ladder ?? null);
+      prod(scene?.prod ?? null);
       showZs(!!napping?.zs, now);
       moveLink(xLink(), scene?.spin ? `rotate(${f(scene.spin)}deg)` : null);
       moveLink(
@@ -3176,7 +3931,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
           : scene
             ? scene.look === "thing"
               ? thing
-                ? aimAt(thing.x, thing.y, pose, scene.hip, scene.dir)
+                ? aimAt(thing.x, thing.y, pose, hip, scene.dir)
                 : AHEAD
               : scene.look
             : settled
@@ -3197,6 +3952,8 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
+      if (visit?.exploring) holdCards(false);
+      prod(null);
       window.removeEventListener(VISITOR_EVENT, onSummon);
       moved.forEach((el) => (el.style.transform = ""));
       hit.removeEventListener("pointerdown", onPoke);
@@ -3235,6 +3992,11 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         <Flyby />
       </g>
       <g data-root clipPath={`url(#${clipId})`}>
+        {/* The ladder, behind me */}
+        <g data-ladder display="none">
+          <path data-rails strokeWidth={1.3} />
+          <path data-rungs strokeWidth={0.9} />
+        </g>
         <g data-thing="plane-back" display="none">
           <PaperPlane />
         </g>

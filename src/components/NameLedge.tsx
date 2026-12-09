@@ -82,7 +82,7 @@ export const NameLedge = () => {
       {/* The line is 66 of my 86 units down (about 53px of 69px), so
           that's where my feet go */}
       <div
-        className="pointer-events-none absolute bottom-[-16.5px] right-0 w-8 text-text-light-body transition-opacity duration-300 dark:text-text-dark-headerDark"
+        className="pointer-events-none absolute bottom-[-16.5px] right-0 z-10 w-8 text-text-light-body transition-opacity duration-300 dark:text-text-dark-headerDark"
         style={{ opacity: climbing || reduceMotion ? 1 : 0 }}
       >
         <SittingMe

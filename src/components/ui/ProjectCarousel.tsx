@@ -3,6 +3,9 @@
 import AutoScroll from "embla-carousel-auto-scroll";
 import useEmblaCarousel from "embla-carousel-react";
 import Link from "next/link";
+import { useEffect } from "react";
+
+import { CARDS_EVENT } from "@/lib/visitors";
 import { ProjectFigure } from "@/components/ui/ProjectFigure";
 import type { ProjectItem } from "@/types";
 
@@ -15,20 +18,46 @@ export default function ProjectCarousel({
 }: {
   projects: ProjectItem[];
 }) {
-  const [emblaRef] = useEmblaCarousel({ loop: true, dragFree: true }, [
-    AutoScroll({
-      playOnInit: true,
-      stopOnInteraction: false,
-      stopOnMouseEnter: true,
-      startDelay: 500,
-      speed: 0.4,
-    }),
-  ]);
+  const [emblaRef, emblaApi] = useEmblaCarousel(
+    { loop: true, dragFree: true },
+    [
+      AutoScroll({
+        playOnInit: true,
+        stopOnInteraction: false,
+        stopOnMouseEnter: true,
+        startDelay: 500,
+        speed: 0.4,
+      }),
+    ],
+  );
+
+  // The little guy on the homepage sometimes climbs down onto the cards; they
+  // hold still while he's on them (hovering and leaving won't restart them)
+  useEffect(() => {
+    if (!emblaApi) return;
+    let held = false;
+    const scroll = () => emblaApi.plugins().autoScroll;
+    const onHold = (e: Event) => {
+      held = (e as CustomEvent<boolean>).detail;
+      if (held) scroll()?.stop();
+      else scroll()?.play();
+    };
+    const keepStill = () => {
+      if (held) scroll()?.stop();
+    };
+    window.addEventListener(CARDS_EVENT, onHold);
+    emblaApi.on("autoScroll:play", keepStill);
+    return () => {
+      window.removeEventListener(CARDS_EVENT, onHold);
+      emblaApi.off("autoScroll:play", keepStill);
+    };
+  }, [emblaApi]);
 
   return (
     // The cards never stop moving, so snow doesn't get to settle on them
     <div
       data-no-snow
+      data-cards
       className="relative overflow-hidden"
       style={{ maskImage: EDGE_FADE, WebkitMaskImage: EDGE_FADE }}
     >

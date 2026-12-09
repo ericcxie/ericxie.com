@@ -22,6 +22,7 @@ import {
   CalendarClock,
   ChevronRight,
   Fish,
+  Footprints,
   Flower2,
   PersonStanding,
   Plane,
@@ -415,6 +416,15 @@ export default function CommandPalette({
         keywords: ["dragonfly", "bug", "insect", "fly", "visitor"],
         icon: <Bug className="h-5 w-5" />,
         perform: () => summon("dragonfly"),
+      },
+      {
+        id: "explore",
+        label: "Send him exploring",
+        section: "Little guy",
+        page: "little-guy",
+        keywords: ["explore", "ladder", "climb", "walk", "adventure"],
+        icon: <Footprints className="h-5 w-5" />,
+        perform: () => summon("explore"),
       },
       {
         id: "shooting-star",
