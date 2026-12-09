@@ -1534,6 +1534,25 @@ const TAP_DOWN = withHands(
   [29.5, 38.4],
 );
 const HOP_CROUCH = pose({ hy: -18.2, lean: 9, ax: 16.5, fax: 13.5 });
+// Kneeling on a logo's tile, back on my heels, then folded right over to
+// get a hand down onto the logo's top edge, and the flick along it
+const KNEEL_LEGS: Partial<Pose> = {
+  hy: -2.6,
+  ax: 16.4,
+  ay: 38.9,
+  toe: 50,
+  fax: 15,
+  fay: 38.9,
+  ftoe: 50,
+};
+const KNEEL = pose({ ...KNEEL_LEGS, lean: 30 });
+const LOGO_HAND_DX = 14;
+const LOGO_HAND_Y = 50.6;
+const logoReach = (dx: number) =>
+  withHands({ ...KNEEL_LEGS, lean: 82 }, [
+    HIP.x + LOGO_HAND_DX + dx,
+    LOGO_HAND_Y,
+  ]);
 const HOP_AIR = withHands(
   {
     hy: -22,
@@ -3353,6 +3372,8 @@ const ShootingStar = ({ tail }: { tail: string }) => (
 type Props = {
   // Start peeking and climbing up, then haul the links out and sit down
   climbing: boolean;
+  // Haul the links out once I'm up (or they're out already, and I just sit)
+  haul?: boolean;
   // The row of links I haul out. It should sit on the line, ending left of
   // my box; I move it (transform and clip-path) while I haul it, and leave
   // it where it belongs.
@@ -3362,13 +3383,21 @@ type Props = {
   className?: string;
 };
 
-export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
+export const SittingMe = ({
+  climbing,
+  haul = true,
+  row,
+  onRowShown,
+  className,
+}: Props) => {
   const reduceMotion = useReducedMotion();
   const svgRef = useRef<SVGSVGElement>(null);
   const clipId = `sitting-me-${useId().replace(/:/g, "")}`;
   const climbStart = useRef<number | null>(null);
   const shown = useRef(onRowShown);
   shown.current = onRowShown;
+  const hauling = useRef(haul);
+  hauling.current = haul;
 
   useEffect(() => {
     if (climbing && climbStart.current === null)
@@ -4140,6 +4169,8 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
             mode: "stand" | "sit";
           } | null;
           last: Scene | null;
+          // A logo I'm spinning
+          logo?: HTMLElement | null;
           // On a moving card: it, and where it was when I set off
           ride: { el: HTMLElement; left: number } | null;
         };
@@ -4239,10 +4270,24 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     const leave = () => hold(false);
     // Fading away to go home, since when
     let leavingAt: number | null = null;
+    // Turning a logo round, or letting it be
+    let spunLogo: HTMLElement | null = null;
+    let lastSpun: HTMLElement | null = null;
+    const spinLogo = (el: HTMLElement | null, deg: number | null) => {
+      if (spunLogo && (spunLogo !== el || deg === null)) {
+        spunLogo.style.transform = "";
+        spunLogo = null;
+      }
+      if (el && deg !== null) {
+        spunLogo = el;
+        el.style.transform = `rotate(${f(deg)}deg)`;
+      }
+    };
     const home = (now: number) => {
       leave();
       away = null;
       leavingAt = null;
+      spinLogo(null, null);
       zs.removeAttribute("transform");
       prod(null);
       showLadder(null);
@@ -4681,14 +4726,91 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       }
 
       // Standing about
-      // On a logo: down to the next one, if it's on screen
+      // On a logo: give it a spin, or down to the next one if it's on screen
       if (a.el.matches('[data-perch="tile"]')) {
+        const logo = a.el.querySelector<HTMLElement>('[role="img"]');
+        if (logo && a.el !== lastSpun && r < 0.25) {
+          lastSpun = a.el;
+          const tr = a.el.getBoundingClientRect();
+          const c = X(tr.left + tr.width / 2);
+          const dir = a.dir;
+          const hip = c - (LOGO_HAND_DX + 3) * dir;
+          // The hand's along the top edge, so it turns the way I flick
+          const turn = (u: number) => dir * 720 * (1 - (1 - u) ** 3);
+          const look = (tilt = 0): Look => ({ ...AT_MY_FEET, tilt: 26 + tilt });
+          const t = k.trip(
+            [
+              ...k.walk(x0, hip),
+              k.stand(900, hip, dir, AT_MY_FEET),
+              [
+                550,
+                (u) =>
+                  k.on({
+                    pose: mix(STAND, KNEEL, smooth(u)),
+                    hip,
+                    dir,
+                    look: look(),
+                  }),
+              ],
+              [
+                450,
+                (u) =>
+                  k.on({
+                    pose: mix(KNEEL, logoReach(-3), smooth(u)),
+                    hip,
+                    dir,
+                    look: look(),
+                  }),
+              ],
+              [
+                250,
+                () => k.on({ pose: logoReach(-3), hip, dir, look: look() }),
+              ],
+              [
+                140,
+                (u) =>
+                  k.on({
+                    pose: mix(logoReach(-3), logoReach(6), u * u),
+                    hip,
+                    dir,
+                    look: look(),
+                    spin: turn((u * 140) / 1600),
+                  }),
+              ],
+              [
+                1460,
+                (u) => {
+                  const ms = 140 + u * 1460;
+                  return k.on({
+                    pose: mix(
+                      logoReach(6),
+                      KNEEL,
+                      smooth(Math.min(1, u * 2.5)),
+                    ),
+                    hip,
+                    dir,
+                    look: look(6 * Math.sin(Math.PI * u)),
+                    spin: turn(ms / 1600),
+                  });
+                },
+              ],
+              [500, () => k.on({ pose: KNEEL, hip, dir, look: look(3) })],
+              [
+                600,
+                (u) => k.on({ pose: mix(KNEEL, STAND, smooth(u)), hip, dir }),
+              ],
+            ],
+            { ...here, mode: "stand" },
+          );
+          if (t.kind === "trip") t.logo = logo;
+          return t;
+        }
         const tiles = Array.from(
           document.querySelectorAll<HTMLElement>('[data-perch="tile"]'),
         );
         const next = tiles[tiles.indexOf(a.el) + 1];
         const nr = next?.getBoundingClientRect();
-        if (next && nr && nr.bottom < window.innerHeight - 10 && r < 0.4) {
+        if (next && nr && nr.bottom < window.innerHeight - 10 && r < 0.6) {
           const x1 = X(nr.left + nr.width / 2);
           const d1 = units().Y(nr.top) - LINE_END;
           return k.trip(
@@ -4853,6 +4975,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       if (away.kind !== "trip") {
         showLadder(null);
         prod(null);
+        spinLogo(null, null);
       }
       showZs(false, now);
       if (away.kind === "trip") {
@@ -4861,6 +4984,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         if (!sc) {
           prod(null);
           showLadder(null);
+          spinLogo(null, null);
           const last = a.last;
           if (!a.then || !last) return home(now);
           const { box, scale } = units();
@@ -4903,6 +5027,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         }
         showLadder(sc.ladder ? { ...sc.ladder, x: sc.ladder.x + ride } : null);
         prod(sc.prod ?? null);
+        spinLogo(a.logo ?? null, sc.spin ?? null);
         // Looking about as I go, at you if you're near
         steer(
           sc.look === "thing" || sc.look === AHEAD
@@ -5234,7 +5359,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
 
       if (!geom) {
         geom = measure();
-        steps = geom ? planHaul(geom.home) : [];
+        steps = geom && hauling.current ? planHaul(geom.home) : [];
         haulEnd = haulLength(steps);
       }
       const t = climbed - CLIMB_MS;

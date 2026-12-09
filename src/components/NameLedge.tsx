@@ -18,6 +18,10 @@ const external = [
 
 // When I start peeking over the line, in ms after mount
 const APPEAR = 300;
+// The full show (hauling the links out) once a day; after that, the links
+// are already out and I just climb up and sit
+const INTRO_KEY = "little-guy-intro";
+const today = () => new Date().toLocaleDateString("en-CA");
 
 // My name over a line. I climb up onto it at the right, haul my links out
 // from behind the end of the line, then sit down with my legs over the edge.
@@ -26,12 +30,28 @@ export const NameLedge = () => {
   const [climbing, setClimbing] = useState(false);
   // The links stay hidden until I bring them out
   const [linksShown, setLinksShown] = useState(false);
+  // Seen the full intro today already
+  const [seen, setSeen] = useState(false);
+  const seenToday = useRef<boolean | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (reduceMotion) {
       setLinksShown(true);
       return;
+    }
+    // Decided once per mount (effects can run twice in development)
+    if (seenToday.current === null) {
+      try {
+        seenToday.current = localStorage.getItem(INTRO_KEY) === today();
+        localStorage.setItem(INTRO_KEY, today());
+      } catch {
+        seenToday.current = false;
+      }
+    }
+    if (seenToday.current) {
+      setSeen(true);
+      setLinksShown(true);
     }
     const timer = setTimeout(() => setClimbing(true), APPEAR);
     return () => clearTimeout(timer);
@@ -87,6 +107,7 @@ export const NameLedge = () => {
       >
         <SittingMe
           climbing={climbing}
+          haul={!seen}
           row={rowRef}
           onRowShown={() => setLinksShown(true)}
         />
