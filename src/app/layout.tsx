@@ -45,7 +45,7 @@ export default function RootLayout({
       <body
         className={`${regola.className} ${serif.variable} flex min-h-screen flex-col bg-background-light text-sm leading-5 tracking-[-0.0064em] text-text-light-header antialiased [font-weight:460] dark:bg-background-dark dark:text-white`}
       >
-        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
           <Header />
           <CommandPalette posts={posts} projects={projects} />
           <div

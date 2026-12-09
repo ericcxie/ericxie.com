@@ -2663,11 +2663,9 @@ const stirAt = (ms: number, from: Pose): Napping => {
 
 // How often visitors come, once I'm sitting
 const FIRST_VISIT_MS = 12000;
-// Exploring: not in the first minute, at most every few minutes, and only
-// sometimes when I'm bored
-const EXPLORE_AFTER_MS = 60000;
-const EXPLORE_EVERY_MS = 180000;
-const EXPLORE_ODDS = 0.2;
+// Exploring: now and then when I'm bored, at most every minute and a half
+const EXPLORE_EVERY_MS = 90000;
+const EXPLORE_ODDS = 0.35;
 // How often a trip ends with me jumping down to the work section
 const DOWN_ODDS = 0.4;
 // Falling, in px a second (squared)
@@ -3898,7 +3896,7 @@ export const SittingMe = ({
     // The last moment of a visit, to jump on from
     let lastScene: Scene | null = null;
     // Not exploring straight away, and not too often
-    let exploreAfter = performance.now() + EXPLORE_AFTER_MS;
+    let exploreAfter = performance.now();
     let nextVisit: number | null = null;
     // One asked for from the command palette, waiting for its turn
     let wanted: Visitor | null = takeVisitorRequest();
@@ -4171,6 +4169,8 @@ export const SittingMe = ({
           last: Scene | null;
           // A logo I'm spinning
           logo?: HTMLElement | null;
+          // Getting off a card before it slides away
+          escaping?: boolean;
           // On a moving card: it, and where it was when I set off
           ride: { el: HTMLElement; left: number } | null;
         };
@@ -4562,8 +4562,40 @@ export const SittingMe = ({
       return { x0, D, floor, trip, on, up, walk, sit, stand, hop, cardBeside };
     };
 
+    // The cards' clear middle, away from the fades at either side
+    const safeBand = () => {
+      const z = document.querySelector("[data-cards]")?.getBoundingClientRect();
+      if (!z) return null;
+      return [z.left + z.width * 0.2 + 36, z.right - z.width * 0.2 - 36];
+    };
+    // How fast a card's sliding (px a ms, smoothed)
+    const slides = new WeakMap<
+      HTMLElement,
+      { left: number; t: number; v: number }
+    >();
+    const slideOf = (el: HTMLElement, now: number) => {
+      const left = el.getBoundingClientRect().left;
+      const p = slides.get(el);
+      const v =
+        p && now > p.t
+          ? p.v * 0.7 + ((left - p.left) / (now - p.t)) * 0.3
+          : p?.v ?? 0;
+      slides.set(el, { left, t: now, v });
+      return v;
+    };
+    // Which way I should get off, if I'm out of the clear middle and my
+    // card isn't bringing me back into it
+    const escapeWay = (el: HTMLElement, x: number, now: number): 0 | 1 | -1 => {
+      const v = slideOf(el, now);
+      const band = safeBand();
+      if (!band) return 0;
+      if (x < band[0] && v <= 0.002) return 1;
+      if (x > band[1] && v >= -0.002) return -1;
+      return 0;
+    };
+
     // My card's sliding away: up, along it the other way, and over the gap
-    // onto the next one, a look back once I'm there
+    // onto the next one, into its clear middle, a look back once I'm there
     const escapeTrip = (
       a: Perched,
       at: { x: number; y: number },
@@ -4577,14 +4609,20 @@ export const SittingMe = ({
       if (!next) return null;
       const edge = way > 0 ? X(r.right) - 5 : X(r.left) + 5;
       const to = way > 0 ? next.left + 6 : next.right - 6;
-      const stop = to + way * 26;
-      return k.trip(
+      let stop = to + way * 26;
+      const band = safeBand();
+      if (band) {
+        const lo = Math.max(next.left + 6, X(band[0]) + 6);
+        const hi = Math.min(next.right - 6, X(band[1]) - 6);
+        if (lo <= hi) stop = clamp(stop, lo, hi);
+      }
+      const t = k.trip(
         [
           ...k.up(true),
           k.stand(350, k.x0, way, { view: "ahead", tilt: 6, ex: 0.4, ey: 0.2 }),
           ...k.walk(k.x0, edge, k.D, 80),
           ...k.hop(edge, k.D, to, k.D, way),
-          ...k.walk(to, stop),
+          ...k.walk(to, stop, k.D, 70),
           k.stand(900, stop, way > 0 ? -1 : 1, {
             view: "back",
             tilt: -4,
@@ -4594,6 +4632,8 @@ export const SittingMe = ({
         ],
         { el: next.el, card: true, mode: "stand" },
       );
+      if (t.kind === "trip") t.escaping = true;
+      return t;
     };
 
     // Jumping when you poke me while I'm standing
@@ -5012,6 +5052,44 @@ export const SittingMe = ({
           };
           return awayTick(now, 0);
         }
+        // Busy on a card that's sliding off into the fade: I stop what I'm
+        // doing and get off it
+        if (a.ride && a.then?.el === a.ride.el && !a.escaping && !sc.front) {
+          const { box, scale } = units();
+          const el = a.ride.el;
+          const px = box.left + (sc.hip + rideOf(a.ride)) * scale;
+          const way = escapeWay(el, px, now);
+          if (way) {
+            const r = el.getBoundingClientRect();
+            const on: Perched = {
+              kind: "perched",
+              el,
+              dx: px - r.left,
+              home: false,
+              card: true,
+              leap: false,
+              dir: sc.dir,
+              since: now - 1000,
+              gone: null,
+              mode: "stand",
+              next: now + between(STAND_EVERY),
+              glance: null,
+              behind: null,
+              nap: null,
+              woken: null,
+            };
+            prod(null);
+            spinLogo(null, null);
+            const trip = escapeTrip(on, { x: px, y: r.top }, now, way);
+            if (trip) {
+              away = trip;
+              return awayTick(now, 0);
+            }
+            leave();
+            drop(px, r.top - 1, { skip: el });
+            return;
+          }
+        }
         a.last = sc;
         const ride = rideOf(a.ride);
         const hip = sc.hip + ride;
@@ -5175,22 +5253,19 @@ export const SittingMe = ({
       // On a card that's about to slide away under the fade: off it,
       // onto the next one
       if (a.card) {
-        const z = document
-          .querySelector("[data-cards]")
-          ?.getBoundingClientRect();
-        if (z) {
-          const lo = z.left + z.width * 0.2 + 36;
-          const hi = z.right - z.width * 0.2 - 36;
-          const way = at.x < lo ? 1 : at.x > hi ? -1 : 0;
-          if (way) {
-            a.nap = null;
-            a.woken = null;
-            const trip = escapeTrip(a, at, now, way);
-            if (trip) {
-              away = trip;
-              return awayTick(now, 0);
-            }
+        const way = escapeWay(a.el, at.x, now);
+        if (way) {
+          a.nap = null;
+          a.woken = null;
+          const trip = escapeTrip(a, at, now, way);
+          if (trip) {
+            away = trip;
+            return awayTick(now, 0);
           }
+          // Nowhere to go: off I jump
+          leave();
+          drop(at.x, at.y - 1, { skip: a.el });
+          return;
         }
       }
       const seated = a.mode === "sit";
@@ -5561,7 +5636,42 @@ export const SittingMe = ({
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
+
+    // Safari draws the sliding cards on a layer of their own, and works out
+    // what's over them from each thing's box. Mine is small and I'm drawn
+    // well outside it, so I'd go behind the cards on my way past. So I get
+    // a layer of my own, held open over the page (an empty box from the top
+    // of the page down to the footer), so it's drawn above them.
+    const holder = svg.parentElement;
+    const reach = document.createElement("div");
+    reach.setAttribute("aria-hidden", "true");
+    reach.style.cssText = "position:absolute;pointer-events:none;";
+    const sizeReach = () => {
+      if (!holder) return;
+      const b = holder.getBoundingClientRect();
+      const end = document
+        .querySelector('[data-perch="footer"]')
+        ?.getBoundingClientRect();
+      reach.style.left = `${-b.left}px`;
+      reach.style.top = `${-(b.top + window.scrollY)}px`;
+      reach.style.width = `${b.right}px`;
+      reach.style.height = `${(end ? end.bottom : b.bottom) + window.scrollY}px`;
+    };
+    let reachObserver: ResizeObserver | null = null;
+    if (holder) {
+      holder.appendChild(reach);
+      holder.style.willChange = "transform";
+      sizeReach();
+      reachObserver = new ResizeObserver(sizeReach);
+      reachObserver.observe(document.body);
+      window.addEventListener("resize", sizeReach);
+    }
+
     return () => {
+      reachObserver?.disconnect();
+      window.removeEventListener("resize", sizeReach);
+      reach.remove();
+      if (holder) holder.style.willChange = "";
       cancelAnimationFrame(frame);
       if (visit?.exploring) holdCards(false);
       prod(null);
