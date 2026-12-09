@@ -14,13 +14,12 @@ import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import landTopology from "world-atlas/land-110m.json";
 
-import { CursorTag } from "@/components/ui/CursorTag";
 import PhotoLightbox from "@/components/ui/PhotoLightbox";
 import type { Place } from "@/content/photos/locations";
 
 // A line-drawn globe in the same spirit as the hairline figures: one canvas of
-// thin strokes, with the photo pins as HTML on top so they keep their thumbnails,
-// cursor labels and lightbox.
+// thin strokes, with each place a small ink dot on top. Hover a dot and its
+// photo rises out as a little card; click it for the lightbox.
 
 const topology = landTopology as unknown as Topology<{
   land: GeometryCollection;
@@ -34,6 +33,8 @@ const DEGREES_PER_SECOND = 3; // one turn every two minutes
 const RESUME_AFTER_MS = 1500;
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4; // the world outline is simplified, so it gets blocky past this
+// Every place sends out one faint ripple per cycle, each in its turn
+const PING_CYCLE_S = 9;
 
 const PALETTE = {
   dark: {
@@ -145,6 +146,8 @@ export default function PlacesGlobe({ places }: { places: Place[] }) {
         pin.style.translate = `${xy[0]}px ${xy[1]}px`;
         pin.style.opacity = visible ? "1" : "0";
         pin.style.pointerEvents = visible ? "auto" : "none";
+        // Near the top edge, the card drops below the dot instead
+        pin.toggleAttribute("data-below", xy[1] < 120);
       });
     };
     drawRef.current = draw;
@@ -301,26 +304,43 @@ export default function PlacesGlobe({ places }: { places: Place[] }) {
         />
         {ready &&
           places.map((place, i) => (
-            <CursorTag key={place.location} label={place.location}>
-              <button
-                ref={(el) => {
-                  pinRefs.current[i] = el;
-                }}
-                type="button"
-                className="place-marker absolute left-0 top-0"
-                aria-label={`Photos from ${place.location}`}
-                style={{
-                  backgroundImage: `url(${optimized(place.image, 96)})`,
-                }}
-                onPointerEnter={() => setHovered(i)}
-                onPointerLeave={() => setHovered(null)}
-                onClick={() => setActivePlace(place)}
-              >
-                {place.count > 1 && (
-                  <span className="place-marker__badge">{place.count}</span>
-                )}
-              </button>
-            </CursorTag>
+            <button
+              key={place.location}
+              ref={(el) => {
+                pinRefs.current[i] = el;
+              }}
+              type="button"
+              className="place-marker absolute left-0 top-0"
+              aria-label={`Photos from ${place.location}`}
+              onPointerEnter={() => setHovered(i)}
+              onPointerLeave={() => setHovered(null)}
+              onFocus={() => setHovered(i)}
+              onBlur={() => setHovered(null)}
+              onClick={() => setActivePlace(place)}
+              // Each place pings in turn, one after another round the cycle
+              style={
+                {
+                  "--ping-delay": `${((i * PING_CYCLE_S) / places.length).toFixed(2)}s`,
+                } as React.CSSProperties
+              }
+            >
+              <span className="place-marker__ping" aria-hidden />
+              {/* Only fetched once you hover */}
+              {hovered === i && (
+                <span className="place-card" aria-hidden>
+                  <span
+                    className="place-card__photo"
+                    style={{
+                      backgroundImage: `url(${optimized(place.image, 256)})`,
+                    }}
+                  />
+                  <span className="place-card__name">
+                    {place.location.split(",")[0]}
+                    {place.count > 1 && ` · ${place.count}`}
+                  </span>
+                </span>
+              )}
+            </button>
           ))}
         <div className="absolute bottom-3 right-3 z-10 flex flex-col overflow-hidden rounded-lg border border-line-light bg-background-light/80 opacity-0 backdrop-blur transition-opacity duration-200 focus-within:opacity-100 group-hover:opacity-100 dark:border-neutral-800 dark:bg-background-dark/80">
           {[

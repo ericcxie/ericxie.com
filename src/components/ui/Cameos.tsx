@@ -4,7 +4,7 @@
 // ledge: reading at the end of a post, taking pictures on /photos, and
 // programming on /projects. Quiet on purpose; easy to miss.
 import { useReducedMotion } from "framer-motion";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import {
   AHEAD,
   FIGURE_FILL,
@@ -119,17 +119,13 @@ const Figure = ({
 
 // ---------------------------------------------------------------------------
 // The end of a post: I sit on the closing rule reading a book. When you get
-// to the end too, I look up at you, then shut the book in my lap.
+// to the end too, I glance up, look at you for a moment, then go back to my
+// book.
 
 const READING = withHands(
   { ...SEATED_LEGS, lean: 6 },
   [22.8, 27.6],
   [22, 28.4],
-);
-const READ_DONE = withHands(
-  { ...SEATED_LEGS, lean: 1 },
-  [22.5, 35.2],
-  [21.4, 35.4],
 );
 const NOSE_IN_BOOK: Look = { view: "ahead", tilt: 22, ex: 0.3, ey: 0.5 };
 const GLANCE_UP: Look = { view: "three", tilt: 4, ex: 0, ey: 0 };
@@ -140,8 +136,6 @@ export const PostEnd = () => {
   const line = useRef<HTMLDivElement>(null);
   // When you reached the end
   const reached = useRef<number | null>(null);
-  const [shut, setShut] = useState(false);
-  const wasShut = useRef(false);
 
   useEffect(() => {
     const el = line.current;
@@ -164,31 +158,21 @@ export const PostEnd = () => {
     };
   }, []);
 
-  useFigure(
-    svg,
-    (now) => {
-      const t = reached.current === null ? -1 : now - reached.current;
-      if (t < 0)
-        return {
-          pose: READING,
-          look: {
-            ...NOSE_IN_BOOK,
-            // Reading along a line, then the next
-            ex: 0.3 + 0.15 * Math.sin(now / 900),
-            tilt: 22 + 1.5 * Math.sin(now / 2600),
-          },
-          swing: 0.35,
-        };
-      if (t < 1500) return { pose: READING, look: GLANCE_UP, swing: 0 };
-      if (t < 5500) return { pose: READ_DONE, look: AT_YOU, swing: 0 };
-      return { pose: READ_DONE, look: AHEAD, swing: 1 };
-    },
-    (now) => {
-      const t = reached.current === null ? -1 : now - reached.current;
-      const done = t > 1800;
-      if (done !== wasShut.current) setShut((wasShut.current = done));
-    },
-  );
+  useFigure(svg, (now) => {
+    const t = reached.current === null ? -1 : now - reached.current;
+    if (t > 0 && t < 1200) return { pose: READING, look: GLANCE_UP, swing: 0 };
+    if (t > 0 && t < 3200) return { pose: READING, look: AT_YOU, swing: 0 };
+    return {
+      pose: READING,
+      look: {
+        ...NOSE_IN_BOOK,
+        // Reading along a line, then the next
+        ex: 0.3 + 0.15 * Math.sin(now / 900),
+        tilt: 22 + 1.5 * Math.sin(now / 2600),
+      },
+      swing: 0.35,
+    };
+  });
 
   return (
     <div
@@ -200,27 +184,12 @@ export const PostEnd = () => {
         initial={READING}
         className="bottom-[-16.5px] right-0"
       >
-        {shut ? (
-          <rect
-            x={18.6}
-            y={34.2}
-            width={6.8}
-            height={1.8}
-            rx={0.4}
-            transform="rotate(-6 22 35)"
-            className={FIGURE_FILL}
-            strokeWidth={0.9}
-          />
-        ) : (
-          <>
-            <path
-              d="M20.9 29.9 L23.2 19.4 L25.6 19.9 L23.3 30.4 Z"
-              className={FIGURE_FILL}
-              strokeWidth={0.9}
-            />
-            <path d="M22.1 30.1 L24.4 19.6" strokeWidth={0.45} />
-          </>
-        )}
+        <path
+          d="M20.9 29.9 L23.2 19.4 L25.6 19.9 L23.3 30.4 Z"
+          className={FIGURE_FILL}
+          strokeWidth={0.9}
+        />
+        <path d="M22.1 30.1 L24.4 19.6" strokeWidth={0.45} />
       </Figure>
     </div>
   );

@@ -124,47 +124,142 @@
   @apply underline decoration-neutral-400 underline-offset-4 transition-colors hover:decoration-current dark:decoration-neutral-600;
 }
 
-/* Photo-thumbnail pins for the "Places I've Been" globe. The globe moves them
-   with the `translate` property every frame, and hover uses `scale`. The
-   browser applies scale before translate, so it grows the pin in place; with
-   `transform` for the position, the scale would stretch the offset too and
-   the pin would slide on hover. The negative margin centres it on its point. */
+/* Places on the "Places I've Been" globe: a small ink dot with a faint
+   ring, in the globe's own hairline style. The globe moves them with the
+   `translate` property every frame; the negative margin centres the (bigger,
+   invisible) hit area on its point. Hovering raises the place's photo as a
+   little card above the dot (below it, near the top edge). */
 .place-marker {
-  width: 44px;
-  height: 44px;
-  margin: -22px;
-  border-radius: 9999px;
-  background-size: cover;
-  background-position: center;
-  border: 2px solid rgba(255, 255, 255, 0.95);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  margin: -12px;
   padding: 0;
-  transition:
-    scale 0.25s ease,
-    box-shadow 0.25s ease;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: #3a3a3a;
 }
 
-.place-marker:hover {
-  scale: 1.15;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+.dark .place-marker {
+  color: #e5e5e5;
+}
+
+.place-marker::before,
+.place-marker::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 9999px;
+  translate: -50% -50%;
+  transition:
+    scale 0.25s ease,
+    opacity 0.25s ease;
+}
+
+.place-marker::before {
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+}
+
+.place-marker::after {
+  width: 17px;
+  height: 17px;
+  border: 1px solid currentColor;
+  opacity: 0.3;
+}
+
+.place-marker:hover::after,
+.place-marker:focus-visible::after {
+  scale: 1.25;
+  opacity: 0.6;
+}
+
+.place-marker:hover,
+.place-marker:focus-visible {
   z-index: 2;
 }
 
-.place-marker__badge {
+/* Now and then a faint ring ripples out of a dot, like sonar. Every place
+   has the same 9s cycle, offset so they take turns (see PING_CYCLE_S). */
+.place-marker__ping {
   position: absolute;
-  top: -6px;
-  right: -6px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
+  left: 50%;
+  top: 50%;
+  width: 17px;
+  height: 17px;
   border-radius: 9999px;
-  background: #0c0c0c;
-  color: #fff;
+  border: 1px solid currentColor;
+  translate: -50% -50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .place-marker__ping {
+    animation: place-ping 9s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+    animation-delay: var(--ping-delay, 0s);
+  }
+}
+
+@keyframes place-ping {
+  0% {
+    scale: 0.45;
+    opacity: 0.6;
+  }
+  30%,
+  100% {
+    scale: 2.4;
+    opacity: 0;
+  }
+}
+.place-card {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 2px);
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  animation: place-card-in 0.2s ease-out;
+}
+
+.place-marker[data-below] .place-card {
+  bottom: auto;
+  top: calc(100% + 2px);
+  flex-direction: column-reverse;
+}
+
+.place-card__photo {
+  width: 72px;
+  height: 92px;
+  border-radius: 10px;
+  background-size: cover;
+  background-position: center;
+  background-color: #e5e5e5;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.dark .place-card__photo {
+  background-color: #262626;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.place-card__name {
   font-size: 11px;
-  line-height: 18px;
-  text-align: center;
-  border: 1.5px solid rgba(255, 255, 255, 0.95);
+  line-height: 1;
+  white-space: nowrap;
+  color: inherit;
+}
+
+@keyframes place-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
 .map-marker {

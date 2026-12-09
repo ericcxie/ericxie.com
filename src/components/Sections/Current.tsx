@@ -44,7 +44,7 @@ export default function Current() {
   return (
     <>
       <h1 className="mb-3 text-sm text-text-light-body dark:text-text-dark-headerDark md:text-[15px]">
-        Places I&apos;ve Been
+        Places
       </h1>
       <PlacesGlobe places={places} />
     </>
