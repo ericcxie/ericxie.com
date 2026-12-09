@@ -1,7 +1,14 @@
 "use client";
 
 import { useReducedMotion } from "framer-motion";
-import { type RefObject, useEffect, useId, useRef } from "react";
+import {
+  type RefObject,
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+} from "react";
 
 import {
   VISITOR_EVENT,
@@ -784,7 +791,15 @@ const sampleHaul = (steps: Step[], ms: number): Beat | null => {
 const haulLength = (steps: Step[]) => steps.reduce((a, [d]) => a + d, 0);
 
 // Where the head points, and the eyes inside it
-type Look = { view: View; tilt: number; ex: number; ey: number };
+type Look = {
+  view: View;
+  tilt: number;
+  ex: number;
+  ey: number;
+  // Eyes shut (asleep, yawning, blinking) or wide (woken with a start)
+  shut?: boolean;
+  wide?: boolean;
+};
 const AHEAD: Look = { view: "ahead", tilt: 0, ex: 0, ey: 0 };
 
 // Looking toward something `dx` in front of my eyes and `dy` below them
@@ -1605,6 +1620,130 @@ const STILL_FOR = 3000;
 const SHIFT_MS = 800;
 const between = ([lo, hi]: Pt) => lo + Math.random() * (hi - lo);
 
+// Napping. When nobody's done anything for a while (no mouse, scrolling,
+// keys or taps), I yawn and stretch, settle with my hands in my lap and
+// nod off, chin on my chest, breathing slowly, z's floating up. Now and
+// then my head dips lower and jerks back up. A click or a scroll wakes me:
+// I jolt awake looking right at you, blink, and get back to swinging my legs.
+const NAP_AFTER_MS = 30000;
+const YAWN = withHands({ ...SEATED_LEGS, lean: -6 }, [19, -14], [15, -15]);
+const SLUMP = pose({
+  ...SEATED_LEGS,
+  lean: 7,
+  sh: -14,
+  el: -40,
+  fsh: -12,
+  fel: -38,
+});
+const STARTLED = withHands(
+  { ...SEATED_LEGS, lean: -5, hy: -1.4 },
+  [24, 30],
+  [22, 31],
+);
+const ASLEEP: Look = { view: "ahead", tilt: 24, ex: 0, ey: 0, shut: true };
+const YAWNING: Look = { view: "front", tilt: -8, ex: 0, ey: 0, shut: true };
+const WIDE_AWAKE: Look = { view: "front", tilt: 0, ex: 0, ey: 0, wide: true };
+const NOD_OFF_MS = 3200;
+const BREATH_MS = 3200;
+const NOD_EVERY_MS = 7000;
+const WAKE_MS = 2400;
+// Left alone, I sleep for a while and wake up by myself, slowly
+const SLEEP_FOR: Pt = [30000, 90000];
+const STIR_MS = 3000;
+// Nodding off and asleep, `ms` after I start; from however I was sitting
+type Napping = { pose: Pose; look: Look; swing: number; zs: boolean };
+const napAt = (ms: number, from: Pose): Napping => {
+  if (ms < 900)
+    return {
+      pose: mix(from, SEATED, smooth(ms / 900)),
+      look: AHEAD,
+      swing: 1,
+      zs: false,
+    };
+  if (ms < 1300) {
+    const u = smooth((ms - 900) / 400);
+    return {
+      pose: mix(SEATED, YAWN, u),
+      look: YAWNING,
+      swing: 1 - u,
+      zs: false,
+    };
+  }
+  if (ms < 2100) return { pose: YAWN, look: YAWNING, swing: 0, zs: false };
+  if (ms < NOD_OFF_MS) {
+    const u = smooth((ms - 2100) / (NOD_OFF_MS - 2100));
+    return {
+      pose: mix(YAWN, SLUMP, u),
+      look: { ...ASLEEP, tilt: 24 * u - 8 * (1 - u) },
+      swing: 0,
+      zs: false,
+    };
+  }
+  // Asleep: slow breaths, and every so often a nod
+  const t = ms - NOD_OFF_MS;
+  const breath = Math.sin((t / BREATH_MS) * 2 * Math.PI);
+  const c = t % NOD_EVERY_MS;
+  const tilt =
+    c > 4000 && c < 5000
+      ? 24 + 8 * smooth((c - 4000) / 1000)
+      : c >= 5000 && c < 5150
+        ? 32 - 18 * ((c - 5000) / 150)
+        : c >= 5150 && c < 6400
+          ? 14 + 10 * smooth((c - 5150) / 1250)
+          : 24;
+  return {
+    pose: {
+      ...SLUMP,
+      lean: SLUMP.lean + 1.2 * breath,
+      hy: SLUMP.hy - 0.35 * ((breath + 1) / 2),
+    },
+    look: { ...ASLEEP, tilt },
+    swing: 0,
+    zs: true,
+  };
+};
+// Woken, `ms` after the click
+const wakeAt = (ms: number, from: Pose): Napping => {
+  const at = (pose: Pose, look: Look, swing = 0) => ({
+    pose,
+    look,
+    swing,
+    zs: false,
+  });
+  if (ms < 140) return at(mix(from, STARTLED, ms / 140), WIDE_AWAKE);
+  if (ms < 1000)
+    return at(mix(STARTLED, SEATED, smooth((ms - 140) / 860)), WIDE_AWAKE);
+  if (ms < 1130) return at(SEATED, { ...WIDE_AWAKE, wide: false, shut: true });
+  if (ms < 1700) return at(SEATED, { view: "front", tilt: 0, ex: 0, ey: 0.1 });
+  return at(SEATED, AHEAD, smooth((ms - 1700) / 700));
+};
+
+// Waking up by myself, `ms` after I stir: my head comes up slowly, a
+// couple of sleepy blinks, a small stretch, and my legs start swinging
+const SMALL_STRETCH = mix(SEATED, YAWN, 0.6);
+const stirAt = (ms: number, from: Pose): Napping => {
+  const at = (pose: Pose, look: Look, swing = 0) => ({
+    pose,
+    look,
+    swing,
+    zs: false,
+  });
+  if (ms < 900) {
+    const u = smooth(ms / 900);
+    return at(mix(from, SEATED, u), { ...ASLEEP, tilt: 24 - 22 * u });
+  }
+  const blink = (ms > 1050 && ms < 1170) || (ms > 1500 && ms < 1620);
+  if (ms < 1650) return at(SEATED, { ...AHEAD, tilt: 2, shut: blink });
+  if (ms < 2450) {
+    const k = Math.sin(Math.PI * ((ms - 1650) / 800));
+    return at(
+      mix(SEATED, SMALL_STRETCH, k),
+      k > 0.5 ? YAWNING : { ...AHEAD, tilt: -4 * k },
+    );
+  }
+  return at(SEATED, AHEAD, smooth((ms - 2450) / (STIR_MS - 2450)));
+};
+
 // How often visitors come, once I'm sitting
 const FIRST_VISIT_MS = 12000;
 const VISIT_EVERY_MS: Pt = [30000, 45000];
@@ -1775,6 +1914,8 @@ const jointsFor = (p: Pose, swing = 0): Joints => {
 };
 
 const INITIAL = jointsFor(STAND);
+// The joints drawn before any script runs: standing, unless told otherwise
+const Initial = createContext<Joints>(INITIAL);
 
 // A limb from one point to another, round at both ends and tapering
 const limb = (a: Pt, b: Pt, ra: number, rb: number) => {
@@ -1849,32 +1990,38 @@ const Part = ({
 const Detail = ({ d, pass }: { d: string; pass: Pass }) =>
   pass === "fill" ? <path d={d} strokeWidth={DETAIL} /> : null;
 
-const Leg = ({ side, pass }: { side: "n" | "f"; pass: Pass }) => (
-  <g data-j={`${side}Thigh`} transform={INITIAL[`${side}Thigh`]}>
-    <Part d={THIGH} pass={pass} />
-    <g data-j={`${side}Shin`} transform={INITIAL[`${side}Shin`]}>
-      <Part d={SHIN} pass={pass} />
-      <g data-j={`${side}Foot`} transform={INITIAL[`${side}Foot`]}>
-        <Part d={SHOE} pass={pass} />
-        <Detail d={CUFF} pass={pass} />
+const Leg = ({ side, pass }: { side: "n" | "f"; pass: Pass }) => {
+  const at = useContext(Initial);
+  return (
+    <g data-j={`${side}Thigh`} transform={at[`${side}Thigh`]}>
+      <Part d={THIGH} pass={pass} />
+      <g data-j={`${side}Shin`} transform={at[`${side}Shin`]}>
+        <Part d={SHIN} pass={pass} />
+        <g data-j={`${side}Foot`} transform={at[`${side}Foot`]}>
+          <Part d={SHOE} pass={pass} />
+          <Detail d={CUFF} pass={pass} />
+        </g>
       </g>
     </g>
-  </g>
-);
+  );
+};
 
-const Arm = ({ side, pass }: { side: "n" | "f"; pass: Pass }) => (
-  <g data-j={`${side}Sh`} transform={INITIAL[`${side}Sh`]}>
-    <g data-j={`${side}El`} transform={INITIAL[`${side}El`]}>
-      <Part d={FOREARM} pass={pass} width={ARM_OUTLINE} />
+const Arm = ({ side, pass }: { side: "n" | "f"; pass: Pass }) => {
+  const at = useContext(Initial);
+  return (
+    <g data-j={`${side}Sh`} transform={at[`${side}Sh`]}>
+      <g data-j={`${side}El`} transform={at[`${side}El`]}>
+        <Part d={FOREARM} pass={pass} width={ARM_OUTLINE} />
+      </g>
+      {/* The upper arm over the elbow */}
+      <Part d={UPPER_ARM} pass={pass} width={ARM_OUTLINE} />
+      <Detail d={SLEEVE} pass={pass} />
     </g>
-    {/* The upper arm over the elbow */}
-    <Part d={UPPER_ARM} pass={pass} width={ARM_OUTLINE} />
-    <Detail d={SLEEVE} pass={pass} />
-  </g>
-);
+  );
+};
 
 const Upper = ({ children }: { children: React.ReactNode }) => (
-  <g data-j="upper" transform={INITIAL.upper}>
+  <g data-j="upper" transform={useContext(Initial).upper}>
     {children}
   </g>
 );
@@ -1883,6 +2030,7 @@ const Upper = ({ children }: { children: React.ReactNode }) => (
 const Eyes = ({ at }: { at: [number, number][] }) => (
   <g data-eyes>
     <g
+      data-open
       className="sitting-me-eyes"
       style={{ transformBox: "fill-box", transformOrigin: "center" }}
     >
@@ -1891,6 +2039,16 @@ const Eyes = ({ at }: { at: [number, number][] }) => (
           key={x}
           d={`M${x - 0.1} ${y - 0.1} L${x + 0.1} ${y + 0.1}`}
           strokeWidth={1.2}
+        />
+      ))}
+    </g>
+    {/* Shut: little arcs */}
+    <g data-shut display="none">
+      {at.map(([x, y]) => (
+        <path
+          key={x}
+          d={`M${x - 0.7} ${y - 0.1} Q${x} ${y + 0.6} ${x + 0.7} ${y - 0.1}`}
+          strokeWidth={0.7}
         />
       ))}
     </g>
@@ -1952,6 +2110,107 @@ const Head = ({
     </g>
   </g>
 );
+
+// Me side-on, facing right (flip the group to face left). Anything I'm
+// holding goes in `children`, drawn in front of me.
+export const SideBody = ({
+  initial,
+  children,
+}: {
+  initial?: Pose;
+  children?: React.ReactNode;
+}) => (
+  <Initial.Provider value={initial ? jointsFor(initial) : INITIAL}>
+    {/* The far arm and leg, whole, behind everything */}
+    <Upper>
+      <Arm side="f" pass="outline" />
+      <Arm side="f" pass="fill" />
+    </Upper>
+    <Leg side="f" pass="outline" />
+    <Leg side="f" pass="fill" />
+
+    {/* Every silhouette stroke, then every fill, so they merge */}
+    <Leg side="n" pass="outline" />
+    <Upper>
+      <Part d={NECK} pass="outline" />
+      <Part d={SHIRT} pass="outline" />
+    </Upper>
+    <Leg side="n" pass="fill" />
+    <Upper>
+      <Part d={NECK} pass="fill" />
+      <Part d={SHIRT} pass="fill" />
+      <path d={WAIST} strokeWidth={DETAIL} />
+
+      {/* The near arm, over the body */}
+      <Arm side="n" pass="outline" />
+      <Arm side="n" pass="fill" />
+
+      <Head kind="side" view="ahead" transform="translate(0 1.6)" />
+    </Upper>
+    {children}
+  </Initial.Provider>
+);
+
+// Posing a drawn <SideBody />, for the little cameos around the site: set
+// its joints, and where it's looking
+export const sideRig = (root: Element) => {
+  const nodes = new Map<string, Element[]>();
+  root.querySelectorAll("[data-j]").forEach((el) => {
+    const key = el.getAttribute("data-j")!;
+    nodes.set(key, [...(nodes.get(key) ?? []), el]);
+  });
+  const head = root.querySelector('[data-head="side"]')!;
+  const views = new Map(
+    VIEWS.map((v) => [v, head.querySelector(`[data-view="${v}"]`)!]),
+  );
+  const eyes = head.querySelectorAll("[data-eyes]");
+  const openEyes = head.querySelectorAll("[data-open]");
+  const shutEyes = head.querySelectorAll("[data-shut]");
+  return {
+    pose: (p: Pose, swing = 0) => {
+      const joints = jointsFor(p, swing);
+      nodes.forEach((els, key) =>
+        els.forEach((el) => el.setAttribute("transform", joints[key])),
+      );
+    },
+    look: (l: Look) => {
+      head.setAttribute(
+        "transform",
+        `translate(0 1.6) rotate(${f(l.tilt)} ${NECK_PIVOT.x} ${NECK_PIVOT.y - 1.6})`,
+      );
+      views.forEach((el, v) =>
+        v === l.view
+          ? el.removeAttribute("display")
+          : el.setAttribute("display", "none"),
+      );
+      eyes.forEach((el) =>
+        el.setAttribute("transform", `translate(${f(l.ex)} ${f(l.ey)})`),
+      );
+      openEyes.forEach((el) =>
+        el.setAttribute("display", l.shut ? "none" : "inline"),
+      );
+      shutEyes.forEach((el) =>
+        el.setAttribute("display", l.shut ? "inline" : "none"),
+      );
+    },
+  };
+};
+export {
+  AHEAD,
+  Head,
+  HIP,
+  SEATED,
+  SEATED_LEGS,
+  SWING_DEG,
+  SWING_PERIOD,
+  fill as FIGURE_FILL,
+  handAt,
+  mix,
+  pose,
+  smooth,
+  withHands,
+};
+export type { Look, Pose };
 
 // The front-on body, for climbing up
 const FrontPart = ({
@@ -2144,6 +2403,17 @@ const Dragonfly = () => (
   </g>
 );
 
+// The z's floating up while I nap
+const Zs = () => (
+  <g data-zs display="none" fill="currentColor" stroke="none">
+    {[0, 1, 2].map((i) => (
+      <text key={i} data-z className="font-semibold">
+        z
+      </text>
+    ))}
+  </g>
+);
+
 // A shooting star: a bright point, its tail fading back the way it came
 const ShootingStar = ({ tail }: { tail: string }) => (
   <>
@@ -2201,6 +2471,32 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     const head = svg.querySelector('[data-head="side"]')!;
     const views = viewsOf(head);
     const eyes = head.querySelectorAll("[data-eyes]");
+    const openEyes = head.querySelectorAll<SVGElement>("[data-open]");
+    const shutEyes = head.querySelectorAll("[data-shut]");
+    const openDots = head.querySelectorAll<SVGElement>("[data-open] path");
+    const zs = svg.querySelector("[data-zs]")!;
+    const zEls = svg.querySelectorAll("[data-z]");
+    // The z's drift up and to the right from above my head, growing and
+    // fading, one after another
+    const showZs = (on: boolean, now: number) => {
+      if (!on) {
+        zs.setAttribute("display", "none");
+        return;
+      }
+      zs.removeAttribute("display");
+      zEls.forEach((el, i) => {
+        const age = (now / 1400 + i / 3) % 1;
+        const x = HOME - 2 + 10 * age + 1.5 * Math.sin(age * 2 * Math.PI);
+        const y = -2 - 22 * age;
+        el.setAttribute("x", `${f(x)}`);
+        el.setAttribute("y", `${f(y)}`);
+        el.setAttribute("font-size", `${f(3 + 4 * age)}`);
+        el.setAttribute(
+          "opacity",
+          `${f(age < 0.15 ? age / 0.15 : 1 - (age - 0.15) / 0.85)}`,
+        );
+      });
+    };
 
     // Front-on while climbing, side-on after; the line hides what's below it
     // until I'm up
@@ -2286,6 +2582,13 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       eyes.forEach((el) =>
         el.setAttribute("transform", `translate(${f(look.ex)} ${f(look.ey)})`),
       );
+      openEyes.forEach((el) =>
+        el.setAttribute("display", look.shut ? "none" : "inline"),
+      );
+      shutEyes.forEach((el) =>
+        el.setAttribute("display", look.shut ? "inline" : "none"),
+      );
+      openDots.forEach((el) => (el.style.strokeWidth = look.wide ? "1.6" : ""));
     };
 
     // The row of links: where it belongs, measured once I'm up
@@ -2613,9 +2916,42 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
     let fellAt: number | null = null;
     let shownPose = SEATED;
     let pokeable = false;
+    // Napping: when you last did anything, and when I nodded off or was
+    // woken (and from how I was sitting)
+    let lastActive = performance.now();
+    let nap: { start: number; from: Pose; until: number } | null = null;
+    // Woken by you (with a start), or waking by myself (slowly)
+    let woken: { start: number; from: Pose; gently: boolean } | null = null;
+    const onActive = (e: Event) => {
+      lastActive = performance.now();
+      // Scrolling past wakes me too
+      if (nap && (e.type === "scroll" || e.type === "wheel")) wake(lastActive);
+    };
+    const ACTIVITY = [
+      "pointermove",
+      "pointerdown",
+      "keydown",
+      "wheel",
+      "scroll",
+      "touchstart",
+    ] as const;
+    ACTIVITY.forEach((e) =>
+      window.addEventListener(e, onActive, { passive: true }),
+    );
+    const wake = (now: number) => {
+      woken = { start: now, from: shownPose, gently: false };
+      nap = null;
+      // A moment before any visitor
+      if (nextVisit !== null) nextVisit = Math.max(nextVisit, now + 6000);
+    };
     const onPoke = () => {
       if (!pokeable) return;
       const now = performance.now();
+      // A click while I'm asleep just wakes me
+      if (nap) {
+        wake(now);
+        return;
+      }
       taps = now - lastTap < POKE_WINDOW_MS ? taps + 1 : 1;
       lastTap = now;
       poked = { level: Math.min(taps, 3) - 1, start: now, from: shownPose };
@@ -2718,7 +3054,39 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
 
       // Now and then, once I'm settled, a visitor
       let scene: Scene | null = null;
-      if (settled && !visit && !poked) {
+      // Nodding off when nobody's around, and waking
+      if (
+        settled &&
+        !visit &&
+        !poked &&
+        !nap &&
+        !woken &&
+        fellAt === null &&
+        now - lastActive > NAP_AFTER_MS
+      )
+        nap = {
+          start: now,
+          from: shownPose,
+          until: now + NOD_OFF_MS + between(SLEEP_FOR),
+        };
+      // Slept long enough: I wake up by myself, and you'll have to be away
+      // a while again before I nod off
+      if (nap && now >= nap.until) {
+        woken = { start: now, from: shownPose, gently: true };
+        nap = null;
+        lastActive = now;
+      }
+      // Asked for a visitor while I'm asleep: that wakes me too
+      if (nap && wanted) wake(now);
+      if (woken && now - woken.start > (woken.gently ? STIR_MS : WAKE_MS))
+        woken = null;
+      const napping = nap
+        ? napAt(now - nap.start, nap.from)
+        : woken
+          ? (woken.gently ? stirAt : wakeAt)(now - woken.start, woken.from)
+          : null;
+
+      if (settled && !visit && !poked && !napping) {
         if (wanted || (nextVisit !== null && now >= nextVisit)) {
           visit = startVisit(now);
           visitFrom = shownPose;
@@ -2734,17 +3102,20 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       }
 
       // Sitting about, once I'm settled with nothing else going on
-      const resting = settled && !scene && !poke ? sitAbout(now) : null;
+      const resting =
+        settled && !scene && !poke && !napping ? sitAbout(now) : null;
       if (!resting) restIdle(now);
       // A visitor starts from however I was sitting
       const sinceVisit = visit ? now - visit.start : Infinity;
       const pose = poke
         ? poke.pose
-        : scene
-          ? sinceVisit < 500
-            ? mix(visitFrom, scene.pose, smooth(sinceVisit / 500))
-            : scene.pose
-          : resting?.pose ?? sampleSit(since);
+        : napping
+          ? napping.pose
+          : scene
+            ? sinceVisit < 500
+              ? mix(visitFrom, scene.pose, smooth(sinceVisit / 500))
+              : scene.pose
+            : resting?.pose ?? sampleSit(since);
       shownPose = pose;
       place.setAttribute(
         "transform",
@@ -2762,9 +3133,12 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       // Legs swing while I'm sitting with nothing to watch, and settle while
       // I'm watching something (or quickly, when I'm poked)
       const watching = scene !== null || poke !== null;
-      swingAmp +=
-        ((settled && !watching && !resting?.still ? 1 : 0) - swingAmp) *
-        (poke ? 0.2 : 0.03);
+      const swingTo = napping
+        ? napping.swing
+        : settled && !watching && !resting?.still
+          ? 1
+          : 0;
+      swingAmp += (swingTo - swingAmp) * (poke ? 0.2 : napping ? 0.06 : 0.03);
       const swing =
         !scene || scene.seated
           ? swingAmp *
@@ -2779,6 +3153,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       showThing(starEl, scene?.star ?? null);
       showThing(flybyEl, scene?.flyby ?? null);
       showCritter(scene?.critter ?? null, now);
+      showZs(!!napping?.zs, now);
       moveLink(xLink(), scene?.spin ? `rotate(${f(scene.spin)}deg)` : null);
       moveLink(
         liLink(),
@@ -2796,18 +3171,23 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       const thing = scene?.star ?? scene?.flyby ?? plane;
       const target: Look = poke
         ? poke.look
-        : scene
-          ? scene.look === "thing"
-            ? thing
-              ? aimAt(thing.x, thing.y, pose, scene.hip, scene.dir)
-              : AHEAD
-            : scene.look
-          : settled
-            ? lookAt(pose) ?? resting?.look ?? AHEAD
-            : AHEAD;
+        : napping
+          ? napping.look
+          : scene
+            ? scene.look === "thing"
+              ? thing
+                ? aimAt(thing.x, thing.y, pose, scene.hip, scene.dir)
+                : AHEAD
+              : scene.look
+            : settled
+              ? lookAt(pose) ?? resting?.look ?? AHEAD
+              : AHEAD;
       const ease = scene?.star || poke ? 0.35 : 0.15;
       look.view = target.view;
-      look.tilt += (target.tilt - look.tilt) * ease;
+      look.shut = target.shut;
+      look.wide = target.wide;
+      look.tilt +=
+        (target.tilt - look.tilt) * (woken && !woken.gently ? 0.4 : ease);
       look.ex += (target.ex - look.ex) * 0.2;
       look.ey += (target.ey - look.ey) * 0.2;
       showLook();
@@ -2820,6 +3200,7 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
       window.removeEventListener(VISITOR_EVENT, onSummon);
       moved.forEach((el) => (el.style.transform = ""));
       hit.removeEventListener("pointerdown", onPoke);
+      ACTIVITY.forEach((e) => window.removeEventListener(e, onActive));
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", onLeave);
     };
@@ -2860,38 +3241,14 @@ export const SittingMe = ({ climbing, row, onRowShown, className }: Props) => {
         <g data-place transform={PLACE_HOME}>
           <FrontBody />
           <g data-body="side" display="none">
-            {/* The far arm and leg, whole, behind everything */}
-            <Upper>
-              <Arm side="f" pass="outline" />
-              <Arm side="f" pass="fill" />
-            </Upper>
-            <Leg side="f" pass="outline" />
-            <Leg side="f" pass="fill" />
-
-            {/* Every silhouette stroke, then every fill, so they merge */}
-            <Leg side="n" pass="outline" />
-            <Upper>
-              <Part d={NECK} pass="outline" />
-              <Part d={SHIRT} pass="outline" />
-            </Upper>
-            <Leg side="n" pass="fill" />
-            <Upper>
-              <Part d={NECK} pass="fill" />
-              <Part d={SHIRT} pass="fill" />
-              <path d={WAIST} strokeWidth={DETAIL} />
-
-              {/* The near arm, over the body */}
-              <Arm side="n" pass="outline" />
-              <Arm side="n" pass="fill" />
-
-              <Head kind="side" view="ahead" transform="translate(0 1.6)" />
-            </Upper>
+            <SideBody />
           </g>
         </g>
         <g data-thing="plane-front" display="none">
           <PaperPlane />
         </g>
       </g>
+      <Zs />
       {/* Little things that fly to me, in front of me */}
       <g data-critter="butterfly" display="none">
         <Butterfly />

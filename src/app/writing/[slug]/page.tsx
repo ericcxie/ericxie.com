@@ -3,6 +3,7 @@ import { ArrowLeftIcon } from "@heroicons/react/20/solid";
 import type { Metadata } from "next";
 import { getAllPosts, getPostData } from "@/lib/blogs";
 import PostBody from "../components/PostBody";
+import { PostEnd } from "@/components/ui/Cameos";
 
 type Params = { params: { slug: string } };
 
@@ -36,7 +37,10 @@ const Post = async ({ params }: Params) => {
           {postData.date} · {postData.readingTime} min read
         </p>
       </div>
-      <PostBody html={postData.contentHtml} />
+      <div>
+        <PostBody html={postData.contentHtml} />
+        <PostEnd />
+      </div>
     </section>
   );
 };

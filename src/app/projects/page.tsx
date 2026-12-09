@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ProjectFigure } from "@/components/ui/ProjectFigure";
+import { Programmer } from "@/components/ui/Cameos";
 import { getAllProjects } from "@/lib/projects";
 
 export const metadata: Metadata = {
@@ -25,9 +26,10 @@ export default function Projects() {
         Things I&apos;ve built at work and in the community.
       </p>
       <div
-        className="mt-4 grid animate-in grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2"
+        className="relative mt-16 grid animate-in grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2"
         style={{ "--index": 3 } as React.CSSProperties}
       >
+        <Programmer />
         {projects.map((project) => (
           <Link
             key={project.slug}
