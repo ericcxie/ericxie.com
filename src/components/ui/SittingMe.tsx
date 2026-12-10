@@ -308,6 +308,8 @@ const CLIMB: [number, Front][] = [
 const CLIMB_END = CLIMB[CLIMB.length - 1][0];
 // Then straight on to turning side-on, toward the end of the line
 export const CLIMB_MS = CLIMB_END + 60;
+// Stood up on the line, before the look along it: you can grab me from here
+const CLIMB_STOOD = CLIMB.find(([, fr]) => fr === STOOD)![0];
 
 // Sitting down, as [ms, pose]
 const SIT: [number, Pose][] = [
@@ -4698,6 +4700,18 @@ export const SittingMe = ({
       woken = null;
       poked = null;
       taps = 0;
+      // Picked up while climbing back after a fall: that's over now
+      fellAt = null;
+      // Or before I've finished getting up there at all: skip the rest of
+      // it, the links straight into place
+      if (!introDone) {
+        introDone = true;
+        geom ??= measure();
+        steps = [];
+        haulEnd = 0;
+        settleRow();
+        climbStart.current = now - CLIMB_MS - SIT_END - 1000;
+      }
       away = { kind: "held", x, y, px: x, py: y, vx: 0, vy: 0, th: 0, w: 0 };
       awaySince = performance.now();
       hit.style.cursor = "grabbing";
@@ -5701,8 +5715,12 @@ export const SittingMe = ({
       // Where I was last frame, for grabbing
       grabbable = away
         ? away.kind !== "held" && leavingAt === null
-        : introDone &&
-          fellAt === null &&
+        : // Once I've stood up on the line, after the first climb or after a
+          // fall
+          (introDone ||
+            (climbStart.current !== null &&
+              now - climbStart.current >= CLIMB_STOOD)) &&
+          (fellAt === null || now - fellAt - GONE_MS >= CLIMB_STOOD) &&
           !(poked && poked.level === POKES.length - 1);
       followHit();
       if (away) {
