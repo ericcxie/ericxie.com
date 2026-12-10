@@ -80,7 +80,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const frontmatter = `---\ntitle: "${title}"\n\ncategory: "${category}"\n\ndate: "${date}"\n---\n\n${content}\n`;
+    // Quoted and escaped, so a title with a " in it doesn't break the post
+    const quote = (v: string) => JSON.stringify(String(v));
+    const frontmatter = `---\ntitle: ${quote(title)}\n\ncategory: ${quote(category)}\n\ndate: ${quote(date)}\n---\n\n${content}\n`;
 
     const filePath = `${BLOG_DIR}/${slug}.md`;
 

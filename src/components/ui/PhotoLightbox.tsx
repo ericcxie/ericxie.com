@@ -120,7 +120,10 @@ export default function PhotoLightbox({
   useEffect(() => {
     if (!open) return;
     const { style } = document.body;
-    const saved = { overflow: style.overflow, paddingRight: style.paddingRight };
+    const saved = {
+      overflow: style.overflow,
+      paddingRight: style.paddingRight,
+    };
     const scrollbar = window.innerWidth - document.documentElement.clientWidth;
     style.overflow = "hidden";
     if (scrollbar > 0) style.paddingRight = `${scrollbar}px`;

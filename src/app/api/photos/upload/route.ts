@@ -17,7 +17,12 @@ export async function POST(request: NextRequest) {
         }
 
         return {
-          allowedContentTypes: ["image/webp", "image/jpeg", "image/png", "image/heic"],
+          allowedContentTypes: [
+            "image/webp",
+            "image/jpeg",
+            "image/png",
+            "image/heic",
+          ],
           maximumSizeInBytes: 20 * 1024 * 1024, // 20MB
           tokenPayload: JSON.stringify({}),
         };
@@ -29,8 +34,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(jsonResponse);
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Upload failed";
+    const message = error instanceof Error ? error.message : "Upload failed";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

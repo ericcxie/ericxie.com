@@ -41,17 +41,8 @@ import { summonVisitor, type Visitor } from "@/lib/visitors";
 import { useSnowfall } from "@/lib/useSnowfall";
 import { useZen } from "@/lib/useZen";
 import { cn } from "@/utils/cn";
+import { formatPostDate } from "@/lib/postDates";
 import type { PostItem, ProjectItem } from "@/types";
-
-// Post dates are stored as "MM-DD-YYYY"; shown as "May 15, 2026"
-const formatPostDate = (date: string) => {
-  const [month, day, year] = date.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-};
 
 // e.g. "Thursday, October 8, 2026 · 3:42 PM"
 const formatNow = () => {
@@ -224,12 +215,15 @@ export default function CommandPalette({
     setPage("root");
   }, []);
 
-  const openPage = useCallback((next: Page) => {
-    setPage(next);
-    setQuery("");
-    setActiveIndex(0);
-    focusInput();
-  }, [focusInput]);
+  const openPage = useCallback(
+    (next: Page) => {
+      setPage(next);
+      setQuery("");
+      setActiveIndex(0);
+      focusInput();
+    },
+    [focusInput],
+  );
 
   const copy = useCallback((text: string) => {
     navigator.clipboard?.writeText(text);

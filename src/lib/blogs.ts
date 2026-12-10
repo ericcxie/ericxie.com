@@ -1,14 +1,12 @@
 import fs from "fs";
 import matter from "gray-matter";
-import moment from "moment";
 import path from "path";
 import { renderBlogMarkdown } from "@/lib/blog-markdown-html";
+import { formatPostDateLong, parsePostDate } from "@/lib/postDates";
 import { rehypeImageSizes } from "@/lib/rehype-image-sizes";
 import { PostItem } from "@/types";
 
 const postsDirectory = path.join(process.cwd(), "src", "content", "blog");
-
-const DATE_FORMAT = "MM-DD-YYYY";
 
 // Newest first
 export const getAllPosts = (): PostItem[] =>
@@ -32,8 +30,7 @@ export const getAllPosts = (): PostItem[] =>
     })
     .sort(
       (a, b) =>
-        moment(b.date, DATE_FORMAT).valueOf() -
-        moment(a.date, DATE_FORMAT).valueOf(),
+        parsePostDate(b.date).getTime() - parsePostDate(a.date).getTime(),
     );
 
 // Calculate reading time based on word count
@@ -61,7 +58,7 @@ export const getPostData = async (id: string) => {
     contentHtml,
     title: matterResult.data.title,
     category: matterResult.data.category,
-    date: moment(matterResult.data.date, DATE_FORMAT).format("MMMM Do, YYYY"),
+    date: formatPostDateLong(matterResult.data.date),
     readingTime,
   };
 };

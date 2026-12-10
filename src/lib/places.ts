@@ -134,7 +134,10 @@ export async function retrievePlace(
 
 // Name the city a GPS-tagged photo was taken in, using the same label format
 // as the autocomplete so both paths produce matching location strings.
-export async function reverseGeocode(lng: number, lat: number): Promise<string> {
+export async function reverseGeocode(
+  lng: number,
+  lat: number,
+): Promise<string> {
   if (!TOKEN) return "";
   try {
     const res = await fetch(

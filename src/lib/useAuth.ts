@@ -74,7 +74,9 @@ export function useAuth() {
         } else {
           localStorage.setItem(FAIL_COUNT_KEY, String(fails));
           const remaining = MAX_ATTEMPTS - fails;
-          setLoginError(`Wrong password — ${remaining} attempt${remaining === 1 ? "" : "s"} remaining`);
+          setLoginError(
+            `Wrong password — ${remaining} attempt${remaining === 1 ? "" : "s"} remaining`,
+          );
         }
       }
     },
