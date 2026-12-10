@@ -4026,6 +4026,8 @@ export const SittingMe = ({
     let fellAt: number | null = null;
     let shownPose = SEATED;
     let pokeable = false;
+    // Up and done hauling the links out, so you can grab me
+    let introDone = false;
     // Napping: when you last did anything, and when I nodded off or was
     // woken (and from how I was sitting)
     let lastActive = performance.now();
@@ -4098,10 +4100,35 @@ export const SittingMe = ({
     // going on. Starts off, whatever an earlier run of this effect left it
     // as.
     hit.setAttribute("display", "none");
+    // Taps only poke me when I'm sat still; you can grab me whenever I'm
+    // in sight, whatever I'm doing
+    let grabbable = false;
+    let shownHit = false;
     const setPokeable = (on: boolean) => {
-      if (on === pokeable) return;
       pokeable = on;
-      hit.setAttribute("display", on ? "inline" : "none");
+    };
+    // The bit you can grab follows me about: my drawing, a little bigger,
+    // and never smaller than a fingertip
+    const followHit = () => {
+      const on = pokeable || grabbable;
+      if (on !== shownHit) {
+        shownHit = on;
+        hit.setAttribute("display", on ? "inline" : "none");
+      }
+      if (!on) return;
+      const box = svg.getBoundingClientRect();
+      const r = place.getBoundingClientRect();
+      if (!box.width || !r.width) return;
+      const k = box.width / 40;
+      const cx = (r.left + r.width / 2 - box.left) / k;
+      const cy = (r.top + r.height / 2 - box.top) / k - 26;
+      const w = Math.max(30, r.width / k + 8);
+      const h = Math.max(50, r.height / k + 8);
+      hit.removeAttribute("transform");
+      hit.setAttribute("x", String(f(cx - w / 2)));
+      hit.setAttribute("y", String(f(cy - h / 2)));
+      hit.setAttribute("width", String(f(w)));
+      hit.setAttribute("height", String(f(h)));
     };
 
     // Away from home. You can pick me up and drop me anywhere; I fall till
@@ -4375,6 +4402,28 @@ export const SittingMe = ({
     // Picking me up: press, and move a little
     let press: { id: number; x: number; y: number } | null = null;
     const pickUp = (x: number, y: number) => {
+      const now = performance.now();
+      // Whatever I was up to at home stops, and anything that came by goes
+      if (visit) {
+        if (visit.exploring) {
+          holdCards(false);
+          walkRef = null;
+        }
+        visit = null;
+        nextVisit = now + between(VISIT_EVERY_MS);
+      }
+      showThing(planeBack, null);
+      showThing(planeFront, null);
+      showThing(starEl, null);
+      showThing(flybyEl, null);
+      showCritter(null, now);
+      showLadder(null);
+      prod(null);
+      spinLogo(null, null);
+      moveLink(xLink(), null);
+      moveLink(liLink(), null);
+      leavingAt = null;
+      place.style.opacity = "";
       leave();
       nap = null;
       woken = null;
@@ -4408,7 +4457,7 @@ export const SittingMe = ({
       document.documentElement.style.cursor = "";
     };
     const onDown = (e: PointerEvent) => {
-      if (!pokeable || e.button > 0) return;
+      if (!(pokeable || grabbable) || e.button > 0) return;
       e.preventDefault();
       press = { id: e.pointerId, x: e.clientX, y: e.clientY };
       try {
@@ -4427,7 +4476,7 @@ export const SittingMe = ({
       if (!press || e.pointerId !== press.id) return;
       press = null;
       if (away?.kind === "held") letGo();
-      else if (e.type === "pointerup") onPoke();
+      else if (e.type === "pointerup" && pokeable) onPoke();
     };
     hit.addEventListener("pointerdown", onDown);
     hit.addEventListener("pointermove", onDrag);
@@ -5135,7 +5184,6 @@ export const SittingMe = ({
           "transform",
           `rotate(${f(a.th + HELD_LEAN)} ${f(gx)} ${f(gy)}) ${placeAt(gx - HELD_GRIP[0] + 15.6, 1)} translate(0 ${f(gy - HELD_GRIP[1])})`,
         );
-        hit.setAttribute("transform", `translate(${f(gx - 23)} ${f(gy - 6)})`);
         lastActive = now;
         return;
       }
@@ -5322,10 +5370,6 @@ export const SittingMe = ({
       }
       apply(jointsFor(shown, seated ? swing : 0));
       place.setAttribute("transform", placeSide(x, y, a.dir));
-      hit.setAttribute(
-        "transform",
-        `translate(${f(x - HOME)} ${f(y - LINE_END - (seated ? 0 : 14))})`,
-      );
       if (napping?.zs) {
         zs.setAttribute(
           "transform",
@@ -5385,6 +5429,13 @@ export const SittingMe = ({
       const now = performance.now();
       const dt = Math.min(0.05, (now - lastTick) / 1000);
       lastTick = now;
+      // Where I was last frame, for grabbing
+      grabbable = away
+        ? away.kind !== "held" && leavingAt === null
+        : introDone &&
+          fellAt === null &&
+          !(poked && poked.level === POKES.length - 1);
+      followHit();
       if (away) {
         awayTick(now, dt);
         frame = requestAnimationFrame(tick);
@@ -5459,6 +5510,7 @@ export const SittingMe = ({
       }
 
       // Back at the end: sit down, then swing my legs
+      introDone = true;
       settleRow();
       // How far into sitting down I am: after the haul, or after climbing
       // back up from a fall

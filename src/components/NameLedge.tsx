@@ -79,15 +79,7 @@ export const NameLedge = () => {
         className="animate-in text-xl font-bold leading-8 text-text-light-header dark:text-text-dark-header"
         style={{ "--index": 1 } as React.CSSProperties}
       >
-        <CursorTag
-          label={
-            <span className="inline-block origin-[70%_70%] text-sm motion-safe:animate-wave">
-              👋
-            </span>
-          }
-        >
-          Eric Xie
-        </CursorTag>
+        Eric Xie
       </h1>
 
       {/* Room on the right for me. I move this row myself while I haul it
