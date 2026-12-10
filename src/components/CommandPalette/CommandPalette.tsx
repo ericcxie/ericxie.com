@@ -665,7 +665,7 @@ export default function CommandPalette({
                     ? "Search..."
                     : `Search ${PAGE_TITLES[page].toLowerCase()}...`
                 }
-                className="w-full bg-transparent py-4 text-sm text-text-light-header outline-none placeholder:text-text-light-body dark:text-text-dark-header dark:placeholder:text-text-dark-headerDark"
+                className="w-full bg-transparent py-4 text-base text-text-light-header outline-none placeholder:text-text-light-body dark:text-text-dark-header dark:placeholder:text-text-dark-headerDark sm:text-sm"
                 autoComplete="off"
                 spellCheck={false}
               />
