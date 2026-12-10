@@ -212,6 +212,12 @@ export default function CommandPalette({
 
   useEffect(() => setMounted(true), []);
 
+  // Only jump into the search box with a mouse around; on a phone that
+  // throws the keyboard up over the list, so you tap the box when you want it
+  const focusInput = useCallback(() => {
+    if (window.matchMedia("(hover: hover)").matches) inputRef.current?.focus();
+  }, []);
+
   const close = useCallback(() => {
     setOpen(false);
     setQuery("");
@@ -222,8 +228,8 @@ export default function CommandPalette({
     setPage(next);
     setQuery("");
     setActiveIndex(0);
-    inputRef.current?.focus();
-  }, []);
+    focusInput();
+  }, [focusInput]);
 
   const copy = useCallback((text: string) => {
     navigator.clipboard?.writeText(text);
@@ -567,14 +573,14 @@ export default function CommandPalette({
   // Focus input and lock body scroll while open.
   useEffect(() => {
     if (!open) return;
-    const timer = setTimeout(() => inputRef.current?.focus(), 10);
+    const timer = setTimeout(focusInput, 10);
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     return () => {
       clearTimeout(timer);
       document.body.style.overflow = overflow;
     };
-  }, [open]);
+  }, [open, focusInput]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     // Back out of a folder first, then close
