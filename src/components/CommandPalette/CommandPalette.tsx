@@ -18,6 +18,7 @@ import {
   ArrowLeft,
   Bird,
   Bug,
+  Car,
   Calculator,
   CalendarClock,
   ChevronRight,
@@ -416,6 +417,15 @@ export default function CommandPalette({
         keywords: ["dragonfly", "bug", "insect", "fly", "visitor"],
         icon: <Bug className="h-5 w-5" />,
         perform: () => summon("dragonfly"),
+      },
+      {
+        id: "toy-car",
+        label: "Play with the toy car",
+        section: "Little guy",
+        page: "little-guy",
+        keywords: ["car", "toy", "911", "porsche", "play", "roll"],
+        icon: <Car className="h-5 w-5" />,
+        perform: () => summon("car"),
       },
       {
         id: "explore",

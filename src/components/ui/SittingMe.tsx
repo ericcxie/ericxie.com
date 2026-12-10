@@ -883,8 +883,21 @@ type Scene = {
   ladder?: Ladder | null;
   onCards?: boolean;
   prod?: Prod | null;
+  // The toy car
+  car?: Car | null;
 };
 type Act = [number, (u: number) => Scene];
+// The toy car: the middle of it and its wheels' bottom, in the viewBox's
+// units, how far its wheels have turned (degrees), how faded in it is, and
+// which way it faces (1 nose to the left, -1 to the right, in between while
+// it's being turned round)
+type Car = {
+  x: number;
+  y: number;
+  roll: number;
+  alpha: number;
+  face: number;
+};
 
 const CROUCH = withHands(
   { hy: -12, lean: 30, ax: 19, fax: 12.5 },
@@ -1330,6 +1343,161 @@ const planKnock = (li: Spot): Act[] => {
 };
 
 // Arms up, legs out, a lean back, and back to my lap
+// Playing with the toy car. It rolls in from the left end of the line,
+// nose first, and stops in front of me. I get up, kneel by it, lift it a
+// little and turn it round, set it down and give it a push, and it rolls
+// back the way it came and away. `far` is the
+// line's left end.
+// Kneeling with a hand on its roof, and the push
+const CAR_SET = withHands({ hy: -12, lean: 30, ax: 19, fax: 12.5 }, [31, 29.5]);
+const CAR_PUSH = withHands(
+  { hy: -12, lean: 38, ax: 19, fax: 12.5 },
+  [35.5, 30],
+);
+// Lifted a little off the line, to turn it round
+const CAR_LIFT = withHands({ hy: -12, lean: 24, ax: 19, fax: 12.5 }, [31, 24]);
+// Where it stops, in front of my feet, and how far it fades in and out over
+// at the end of the line
+const CAR_STOP = -17;
+const CAR_FADE = 40;
+
+const planCar = (far: number): Act[] => {
+  const half = (CAR_LEN * CAR_SCALE) / 2;
+  const from = Math.min(far + half, CAR_STOP - 60);
+  const fade = (x: number) => clamp((x - from) / CAR_FADE, 0, 1);
+  const rolled = (x: number) => ((x - from) / CAR_WHEEL_R) * (180 / Math.PI);
+  const toy = (x: number, face = 1, y = LINE_END): Car => ({
+    x,
+    y,
+    roll: rolled(x),
+    alpha: fade(x),
+    face,
+  });
+  // In, slowing to a stop
+  const comeIn = CAR_STOP - from;
+  const inMs = clamp(comeIn / 180, 2, 4.5) * 1000;
+  // It comes in nose first, facing right
+  const stopped = toy(CAR_STOP, -1);
+  const lift = handAt(CAR_SET)[1] - handAt(CAR_LIFT)[1];
+  const lifted = (u: number, face: number) =>
+    toy(CAR_STOP, face, LINE_END - lift * u);
+  // Where I kneel, with my hand on its roof
+  const kneel = CAR_STOP - HIP.x + handAt(CAR_SET)[0];
+  const pushed = CAR_STOP - (handAt(CAR_PUSH)[0] - handAt(CAR_SET)[0]);
+  // Out again, still rolling as it goes
+  const goOut = pushed - from;
+  const outMs = clamp(goOut / 150, 1.8, 5) * 1000;
+  const eyeOn = (x: number, p: Pose, hip: number) =>
+    aimAt(x, LINE_END - 4, p, hip, -1);
+  return [
+    [
+      inMs,
+      (u) => {
+        const x = from + comeIn * (1 - (1 - u) * (1 - u));
+        return seat({ look: eyeOn(x, SEATED, HOME), car: toy(x, -1) });
+      },
+    ],
+    [700, () => seat({ look: eyeOn(CAR_STOP, SEATED, HOME), car: stopped })],
+    [
+      1700,
+      (u) => {
+        const p = sampleSit(SIT_END * (1 - u));
+        return afoot({ pose: p, look: eyeOn(CAR_STOP, p, HOME), car: stopped });
+      },
+    ],
+    [
+      ((HOME - kneel) / STROLL_SPEED) * 1000,
+      (u) =>
+        afoot({
+          pose: walking(((HOME - kneel) / 40) * u),
+          hip: HOME + (kneel - HOME) * smooth(u),
+          look: DOWNISH,
+          car: stopped,
+        }),
+    ],
+    [
+      450,
+      (u) =>
+        afoot({
+          pose: mix(STAND, CAR_SET, smooth(u)),
+          hip: kneel,
+          look: DOWNISH,
+          car: stopped,
+        }),
+    ],
+    [
+      200,
+      () => afoot({ pose: CAR_SET, hip: kneel, look: DOWNISH, car: stopped }),
+    ],
+    // Lift it a little, turn it round, and set it back down
+    [
+      400,
+      (u) =>
+        afoot({
+          pose: mix(CAR_SET, CAR_LIFT, smooth(u)),
+          hip: kneel,
+          look: DOWNISH,
+          car: lifted(smooth(u), -1),
+        }),
+    ],
+    [
+      700,
+      (u) =>
+        afoot({
+          pose: CAR_LIFT,
+          hip: kneel,
+          look: DOWNISH,
+          car: lifted(1, -Math.cos(Math.PI * smooth(u))),
+        }),
+    ],
+    [
+      400,
+      (u) =>
+        afoot({
+          pose: mix(CAR_LIFT, CAR_SET, smooth(u)),
+          hip: kneel,
+          look: DOWNISH,
+          car: lifted(1 - smooth(u), 1),
+        }),
+    ],
+    [
+      200,
+      () =>
+        afoot({ pose: CAR_SET, hip: kneel, look: DOWNISH, car: toy(CAR_STOP) }),
+    ],
+    // A gentle push
+    [
+      240,
+      (u) => {
+        const p = mix(CAR_SET, CAR_PUSH, smooth(u));
+        return afoot({
+          pose: p,
+          hip: kneel,
+          look: DOWNISH,
+          car: toy(CAR_STOP + (pushed - CAR_STOP) * smooth(u)),
+        });
+      },
+    ],
+    // Off it goes, and I stand up to watch it go
+    [
+      outMs,
+      (u) => {
+        const x = pushed - goOut * (1.5 * u - 0.5 * u * u);
+        const t = u * outMs;
+        const p = mix(CAR_PUSH, STAND, smooth(clamp((t - 250) / 650, 0, 1)));
+        return afoot({
+          pose: p,
+          hip: kneel,
+          look: eyeOn(x, p, kneel),
+          car: toy(x),
+        });
+      },
+    ],
+    [500, () => afoot({ pose: STAND, hip: kneel })],
+    ...backToSit(kneel),
+  ];
+};
+
 const planStretch = (): Act[] => [
   [600, () => seat({})],
   [
@@ -3232,6 +3400,76 @@ const PaperPlane = () => (
   </>
 );
 
+// The toy car: a 911 Turbo S, nose to the left, drawn 120 long in its own
+// units with its wheels on y = CAR_GROUND. `data-wheel` turns as it rolls.
+const CAR_SCALE = 0.36;
+const CAR_LEN = 120;
+const CAR_GROUND = 44.3;
+const CAR_TALL = (CAR_GROUND - 10) * CAR_SCALE;
+const CAR_WHEEL_R = 8.9 * CAR_SCALE;
+const CAR_BODY =
+  "M4 40.2 C1.5 40.2 0.2 39.6 0 38.4 C-0.2 36.8 -0.1 35.4 0.4 34.4 C2.6 31.2 6 28.4 9.6 26.6 C12.4 25 14.6 23.2 17 22.6 C24 21.8 32 21 39 20.1 C45.5 17.2 51.5 13.6 57.4 11.4 C61 10.3 63.5 10 66 10 C72 10 78 10.8 83 12.1 C92 14.4 103 18.3 112 21.4 C115 22.4 117.6 23.4 118.8 24.6 C119.8 27 120.2 30.5 120 33.5 C119.9 36 119.6 38.2 118.6 39.6 C117 39.9 110 39.8 103.64 39.8 A10.6 10.6 0 1 0 84.36 39.8 L35.03 40.2 A10.4 10.4 0 1 0 16.57 40.2 Z";
+const CAR_LINES = [
+  "M46.6 20.9 C50 17.6 53.5 14.4 57.4 12.6 C61 11.4 64 11.2 67 11.3 C74 11.6 82 13.4 88 15.8 C90 16.6 91.6 17.6 92.2 18.6 C88 19.1 80 19.5 74 19.8 Z",
+  "M75.4 12.4 L74.2 19.8",
+  "M47.6 21.4 C46.6 26 46.4 32 46.8 38.2",
+  "M75.2 20.2 C76.4 25 76.2 30.5 74 34.4 C72.6 36.6 70.6 37.9 68.6 38.3 L46.8 38.4",
+  "M67.8 25.2 L72.4 24.9",
+  "M13.2 30.3 L16.8 30.2",
+  "M97.8 24.6 C100.6 23.6 103.6 23.3 106 23.4",
+  "M110.4 35.4 L118.4 34.2 L118 38.2 L111 38.4 Z",
+  "M1.2 35.6 L5.6 35.7 L6 38.6 L1.4 38.6 Z",
+];
+const CAR_WHEELS: Pt[] = [
+  [25.8, 35.4],
+  [94, 35.4],
+];
+const CAR_SPOKES =
+  "M0.00 -1.90L0.00 -6.90 M1.12 -1.54L4.06 -5.58 M1.81 -0.59L6.56 -2.13 M1.81 0.59L6.56 2.13 M1.12 1.54L4.06 5.58 M0.00 1.90L0.00 6.90 M-1.12 1.54L-4.06 5.58 M-1.81 0.59L-6.56 2.13 M-1.81 -0.59L-6.56 -2.13 M-1.12 -1.54L-4.06 -5.58";
+const ToyCar = () => (
+  <g strokeWidth={2.6}>
+    <path d={CAR_BODY} className={fill} />
+    <g strokeWidth={1.4}>
+      {CAR_LINES.map((d) => (
+        <path key={d} d={d} />
+      ))}
+      <path d="M36.2 39.3 L84 39.1" strokeWidth={1} />
+      <path d="M106.4 23.8 C110 23.9 114 24.1 117.8 24.6" strokeWidth={2} />
+      <path d="M1.9 37.1 L5.7 37.2" strokeWidth={0.8} />
+    </g>
+    <ellipse
+      cx={34.2}
+      cy={23.6}
+      rx={2.5}
+      ry={1.6}
+      strokeWidth={1.2}
+      className={fill}
+    />
+    <ellipse
+      cx={13.6}
+      cy={26.6}
+      rx={3.9}
+      ry={2.2}
+      transform="rotate(-26 13.6 26.6)"
+      strokeWidth={1.4}
+      className={fill}
+    />
+    <path
+      d="M47.2 22.6 C46.6 21 47.4 19.2 49.6 18.8 C51.6 18.5 53.6 19.2 53.8 20.6 C53.9 21.8 52.4 22.6 50.4 22.6 Z"
+      strokeWidth={1.3}
+      className={fill}
+    />
+    {CAR_WHEELS.map(([x, y]) => (
+      <g key={x} data-wheel={`${x} ${y}`} transform={`translate(${x} ${y})`}>
+        <circle r={8.9} className={fill} />
+        <circle r={7.1} strokeWidth={1.1} />
+        <path d={CAR_SPOKES} strokeWidth={0.75} />
+        <circle r={1.7} strokeWidth={0.9} />
+      </g>
+    ))}
+  </g>
+);
+
 // A little propeller plane, nose to the left, with a faint trail behind it
 // and its propeller a blur of two blades
 const FLYBY_BODY =
@@ -3618,6 +3856,27 @@ export const SittingMe = ({
     const planeFront = svg.querySelector('[data-thing="plane-front"]')!;
     const starEl = svg.querySelector('[data-thing="star"]')!;
     const flybyEl = svg.querySelector('[data-thing="flyby"]')!;
+    const carEl = svg.querySelector("[data-car]")!;
+    const carBody = svg.querySelector("[data-car-body]")!;
+    const wheels = Array.from(carEl.querySelectorAll("[data-wheel]"));
+    const showCar = (c: Car | null) => {
+      if (!c) {
+        carEl.setAttribute("display", "none");
+        return;
+      }
+      carEl.removeAttribute("display");
+      carEl.setAttribute("opacity", `${f(c.alpha)}`);
+      carBody.setAttribute(
+        "transform",
+        `translate(${f(c.x)} ${f(c.y)}) scale(${f(CAR_SCALE * c.face)} ${CAR_SCALE}) translate(${-CAR_LEN / 2} ${-CAR_GROUND})`,
+      );
+      wheels.forEach((w) =>
+        w.setAttribute(
+          "transform",
+          `translate(${w.getAttribute("data-wheel")}) rotate(${f(c.face < 0 ? -c.roll : c.roll)})`,
+        ),
+      );
+    };
     const longBlade = flybyEl.querySelector('[data-blade="long"]')!;
     const shortBlade = flybyEl.querySelector('[data-blade="short"]')!;
     const critterEls = {
@@ -3929,23 +4188,25 @@ export const SittingMe = ({
       }
       const kind: Visitor =
         wanted ??
-        (r < 0.2
+        (r < 0.18
           ? "plane"
-          : r < 0.32
+          : r < 0.29
             ? isNight()
               ? "star"
               : "flyby"
-            : r < 0.45
+            : r < 0.4
               ? "butterfly"
-              : r < 0.58
+              : r < 0.51
                 ? "bird"
-                : r < 0.71
+                : r < 0.62
                   ? "dragonfly"
-                  : r < 0.83
+                  : r < 0.73
                     ? "spin"
-                    : r < 0.92
-                      ? "knock"
-                      : "stretch");
+                    : r < 0.84
+                      ? "car"
+                      : r < 0.92
+                        ? "knock"
+                        : "stretch");
       wanted = null;
       const spot = spotOf(kind === "knock" ? liLink() : xLink());
       if (kind === "butterfly") return { start: now, acts: planButterfly() };
@@ -3957,6 +4218,11 @@ export const SittingMe = ({
         return { start: now, acts: planKnock(spot) };
       if (kind === "spin" || kind === "knock" || kind === "stretch")
         return { start: now, acts: planStretch() };
+      if (kind === "car")
+        return {
+          start: now,
+          acts: planCar(measureFar() + 30),
+        };
       if (kind === "star") return { start: now, acts: planStar() };
       if (kind === "flyby")
         return { start: now, acts: planFlyby(measureFar()) };
@@ -4416,6 +4682,7 @@ export const SittingMe = ({
       showThing(planeFront, null);
       showThing(starEl, null);
       showThing(flybyEl, null);
+      showCar(null);
       showCritter(null, now);
       showLadder(null);
       prod(null);
@@ -5643,6 +5910,7 @@ export const SittingMe = ({
       showThing(planeFront, plane && !plane.behind ? plane : null);
       showThing(starEl, scene?.star ?? null);
       showThing(flybyEl, scene?.flyby ?? null);
+      showCar(scene?.car ?? null);
       showCritter(scene?.critter ?? null, now);
       showLadder(scene?.ladder ?? null);
       prod(scene?.prod ?? null);
@@ -5789,6 +6057,11 @@ export const SittingMe = ({
         </g>
         <g data-thing="plane-front" display="none">
           <PaperPlane />
+        </g>
+      </g>
+      <g data-car display="none">
+        <g data-car-body>
+          <ToyCar />
         </g>
       </g>
       <Zs />
