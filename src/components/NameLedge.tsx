@@ -1,7 +1,7 @@
 "use client";
 
 import { useReducedMotion } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import EmailCopyLink from "@/components/EmailCopyLink";
 import { CursorTag } from "@/components/ui/CursorTag";
@@ -25,23 +25,27 @@ const APPEAR = 300;
 const INTRO_KEY = "little-guy-intro";
 const today = () => new Date().toLocaleDateString("en-CA");
 
+// The links come in with the rest of the page (sliding up with my name),
+// except on the day's first visit, when I haul them out myself: then they
+// skip that and stay hidden until I do. The server can't know which it is,
+// so this runs right after the row, before the first paint, and marks it.
+const MARK_HAUL = `(function(){var r=document.currentScript.previousElementSibling;try{if(localStorage.getItem(${JSON.stringify(INTRO_KEY)})!==new Date().toLocaleDateString("en-CA")&&!matchMedia("(prefers-reduced-motion: reduce)").matches)r.setAttribute("data-haul","")}catch(e){}})()`;
+// The same before paint on the client, for when we get here without a full
+// page load (the script above only runs on one)
+const useBeforePaint =
+  typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 // My name over a line. I climb up onto it at the right, haul my links out
 // from behind the end of the line, then sit down with my legs over the edge.
 export const NameLedge = () => {
   const reduceMotion = useReducedMotion();
   const [climbing, setClimbing] = useState(false);
-  // The links stay hidden until I bring them out
-  const [linksShown, setLinksShown] = useState(false);
   // Seen the full intro today already
   const [seen, setSeen] = useState(false);
   const seenToday = useRef<boolean | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (reduceMotion) {
-      setLinksShown(true);
-      return;
-    }
+  useBeforePaint(() => {
     // Decided once per mount (effects can run twice in development)
     if (seenToday.current === null) {
       try {
@@ -51,10 +55,13 @@ export const NameLedge = () => {
         seenToday.current = false;
       }
     }
-    if (seenToday.current) {
-      setSeen(true);
-      setLinksShown(true);
-    }
+    const haul = !seenToday.current && !reduceMotion;
+    rowRef.current?.toggleAttribute("data-haul", haul);
+    setSeen(!haul);
+  }, [reduceMotion]);
+
+  useEffect(() => {
+    if (reduceMotion) return;
     const timer = setTimeout(() => setClimbing(true), APPEAR);
     return () => clearTimeout(timer);
   }, [reduceMotion]);
@@ -89,10 +96,13 @@ export const NameLedge = () => {
           out, so React leaves its style alone. */}
       <div
         ref={rowRef}
-        className={`mr-10 flex gap-4 pb-0.5 text-sm md:gap-5 md:text-base ${linksShown ? "" : "invisible"}`}
+        className="mr-10 flex animate-in gap-4 pb-0.5 text-sm md:gap-5 md:text-base"
+        style={{ "--index": 1 } as React.CSSProperties}
+        suppressHydrationWarning
       >
         {links}
       </div>
+      <script dangerouslySetInnerHTML={{ __html: MARK_HAUL }} />
 
       {/* The line is 66 of my 86 units down (about 53px of 69px), so
           that's where my feet go */}
@@ -104,7 +114,7 @@ export const NameLedge = () => {
           climbing={climbing}
           haul={!seen}
           row={rowRef}
-          onRowShown={() => setLinksShown(true)}
+          onRowShown={() => rowRef.current?.setAttribute("data-shown", "")}
         />
       </div>
     </div>

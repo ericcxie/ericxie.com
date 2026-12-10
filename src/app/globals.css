@@ -30,6 +30,16 @@
   animation-delay: calc(var(--index) * 130ms);
 }
 
+/* The links under my name: on the day's first visit the little guy hauls
+   them out himself, so they skip the load-in and stay hidden until he does
+   (see NameLedge) */
+.animate-in[data-haul] {
+  animation: none;
+}
+[data-haul]:not([data-shown]) {
+  visibility: hidden;
+}
+
 .post {
   @apply flex flex-col gap-4 text-sm leading-5;
 }
