@@ -538,6 +538,8 @@ const fromNums = (n: number[], head: View): Front => {
   };
 };
 
+// Both ankles at least this high, and I'm up on the line
+const FEET_UP = 39.5;
 const sampleClimb = (ms: number): Front => {
   if (ms <= 0) return CLIMB[0][1];
   if (ms >= CLIMB_END) return CLIMB[CLIMB.length - 1][1];
@@ -5733,18 +5735,20 @@ export const SittingMe = ({
         climbed < CLIMB_MS ||
         (back !== null && back < CLIMB_MS)
       ) {
-        setFront(true);
-        if (back !== null) {
-          place.setAttribute("transform", PLACE_HOME);
-          place.style.opacity = "";
-        }
-        applyFront(
+        const up =
           back === null
             ? sampleClimb(climbed ?? 0)
             : back < 0
               ? OUT_OF_SIGHT
-              : sampleClimb(back),
-        );
+              : sampleClimb(back);
+        // The line hides whatever of me is still below it, until both feet
+        // are up on it (then my shoes' soles hang a touch below the line)
+        setFront(true, Math.max(up.ank[0][1], up.ank[1][1]) > FEET_UP);
+        if (back !== null) {
+          place.setAttribute("transform", PLACE_HOME);
+          place.style.opacity = "";
+        }
+        applyFront(up);
         setPokeable(false);
         frame = requestAnimationFrame(tick);
         return;
