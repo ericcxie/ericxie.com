@@ -1,5 +1,6 @@
 "use client";
 // ExperienceCard.tsx
+import { perch } from "@/components/little-guy/page";
 import { cn } from "@/utils/cn";
 
 type ExperienceItem = {
@@ -41,7 +42,7 @@ export const ExperienceCard = ({
       <div className="flex items-center justify-between">
         {/* The little guy can sit on the logo */}
         <div
-          data-perch="tile"
+          {...perch("tile")}
           className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-line-light bg-surface-light text-text-light-body dark:border-neutral-800 dark:bg-[#1a1a1a] dark:text-neutral-400"
         >
           {/* The logo file is used as a mask, so it renders as a silhouette in the text colour */}

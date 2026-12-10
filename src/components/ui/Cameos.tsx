@@ -5,20 +5,21 @@
 // programming on /projects. Quiet on purpose; easy to miss.
 import { useReducedMotion } from "framer-motion";
 import { type RefObject, useEffect, useRef } from "react";
+import { SideBody, sideRig } from "@/components/little-guy/drawings/Body";
+import { fill as FIGURE_FILL } from "@/components/little-guy/figure";
 import {
   AHEAD,
-  FIGURE_FILL,
   type Look,
   type Pose,
+  handAt,
+  mix,
+  withHands,
+} from "@/components/little-guy/rig";
+import {
   SEATED_LEGS,
   SWING_DEG,
   SWING_PERIOD,
-  SideBody,
-  handAt,
-  mix,
-  sideRig,
-  withHands,
-} from "@/components/ui/SittingMe";
+} from "@/components/little-guy/sitting";
 
 const INK = "text-text-light-body dark:text-text-dark-headerDark";
 // Sitting on the right-hand end of a line, facing left, as on the ledge;

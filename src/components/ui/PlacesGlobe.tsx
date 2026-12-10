@@ -14,6 +14,7 @@ import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import landTopology from "world-atlas/land-110m.json";
 
+import { perch } from "@/components/little-guy/page";
 import PhotoLightbox from "@/components/ui/PhotoLightbox";
 import type { Place } from "@/content/photos/locations";
 
@@ -312,7 +313,7 @@ export default function PlacesGlobe({ places }: { places: Place[] }) {
       <div
         ref={wrapRef}
         data-snow
-        data-perch="panel"
+        {...perch("panel")}
         className="group relative w-full cursor-grab touch-pan-y select-none overflow-hidden rounded-2xl border border-line-light active:cursor-grabbing dark:border-neutral-800"
         style={{ aspectRatio: "1 / 1", maxHeight: MAX_HEIGHT }}
       >

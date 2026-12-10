@@ -5,6 +5,7 @@ import useEmblaCarousel from "embla-carousel-react";
 import Link from "next/link";
 import { useEffect } from "react";
 
+import { cards } from "@/components/little-guy/page";
 import { CARDS_EVENT } from "@/lib/visitors";
 import { ProjectFigure } from "@/components/ui/ProjectFigure";
 import type { ProjectItem } from "@/types";
@@ -57,7 +58,7 @@ export default function ProjectCarousel({
     // The cards never stop moving, so snow doesn't get to settle on them
     <div
       data-no-snow
-      data-cards
+      {...cards}
       className="relative overflow-hidden"
       style={{ maskImage: EDGE_FADE, WebkitMaskImage: EDGE_FADE }}
     >

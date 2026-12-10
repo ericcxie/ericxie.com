@@ -5,15 +5,17 @@ import { useEffect, useRef, useState } from "react";
 
 import EmailCopyLink from "@/components/EmailCopyLink";
 import { CursorTag } from "@/components/ui/CursorTag";
-import { SittingMe } from "@/components/ui/SittingMe";
+import { type LinkTrick, trick } from "@/components/little-guy/page";
+import { SittingMe } from "@/components/little-guy/SittingMe";
 import { SOCIALS } from "@/content/socials";
 
 const contactLink =
   "cursor-pointer bg-transparent p-0 text-text-light-body transition-colors hover:text-text-light-header dark:text-text-dark-headerDark dark:hover:text-white";
 
-const external = [
-  { label: "LinkedIn", href: SOCIALS.linkedin },
-  { label: "X", href: SOCIALS.x },
+const external: { label: string; href: string; trick: LinkTrick }[] = [
+  // The little guy knocks on one and spins the other when he's bored
+  { label: "LinkedIn", href: SOCIALS.linkedin, trick: "knock" },
+  { label: "X", href: SOCIALS.x, trick: "spin" },
 ];
 
 // When I start peeking over the line, in ms after mount
@@ -59,13 +61,14 @@ export const NameLedge = () => {
 
   const links = [
     <EmailCopyLink key="email" label="Email" className={contactLink} />,
-    ...external.map(({ label, href }) => (
+    ...external.map(({ label, href, trick: t }) => (
       <CursorTag key={label} label="open in new tab ↗">
         <a
           href={href}
           target="_blank"
           rel="noopener noreferrer"
           className={contactLink}
+          {...trick(t)}
         >
           {label}
         </a>

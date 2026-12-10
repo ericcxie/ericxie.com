@@ -1,5 +1,6 @@
 import { FaXTwitter } from "react-icons/fa6";
 import { IoLogoGithub, IoLogoLinkedin } from "react-icons/io5";
+import { perch } from "@/components/little-guy/page";
 import { SOCIALS } from "@/content/socials";
 
 const links = [
@@ -21,7 +22,7 @@ export default function Footer() {
   return (
     <footer
       data-snow
-      data-perch="footer"
+      {...perch("footer")}
       className="inset-x-0 border-t border-line-light bg-background-light py-3 text-text-light-body dark:border-neutral-800 dark:bg-background-dark dark:text-text-dark-headerDark"
     >
       <div className="mx-auto flex max-w-[700px] items-center justify-between px-6 text-center md:flex-row md:px-6">
