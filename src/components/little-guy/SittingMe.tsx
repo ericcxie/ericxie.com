@@ -954,9 +954,10 @@ export const SittingMe = ({
       pokeable = on;
     };
     // The bit you can grab follows me about: my drawing, a little bigger,
-    // and never smaller than a fingertip
+    // and never smaller than a fingertip. It stays while you're pressing on
+    // it, even once I'm neither pokeable nor grabbable (being held, say).
     const followHit = () => {
-      const on = pokeable || grabbable;
+      const on = pokeable || grabbable || press !== null;
       if (on !== shownHit) {
         shownHit = on;
         hit.setAttribute("display", on ? "inline" : "none");
@@ -1335,10 +1336,12 @@ export const SittingMe = ({
       if (away?.kind === "held") letGo();
       else if (e.type === "pointerup" && pokeable) onPoke();
     };
+    // Moving and letting go are heard anywhere on the page, so I'm always
+    // let go of, even if the browser stops sending them to the bit you grabbed
     hit.addEventListener("pointerdown", onDown);
-    hit.addEventListener("pointermove", onDrag);
-    hit.addEventListener("pointerup", onUp);
-    hit.addEventListener("pointercancel", onUp);
+    window.addEventListener("pointermove", onDrag);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
 
     // Away from home, the things I get up to, scripted in the line's units
     // from where I am: `D` is how far below the line I'm standing
@@ -2590,9 +2593,9 @@ export const SittingMe = ({
       window.removeEventListener(VISITOR_EVENT, onSummon);
       moved.forEach((el) => (el.style.transform = ""));
       hit.removeEventListener("pointerdown", onDown);
-      hit.removeEventListener("pointermove", onDrag);
-      hit.removeEventListener("pointerup", onUp);
-      hit.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("pointermove", onDrag);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
       leave();
       document.documentElement.style.cursor = "";
       ACTIVITY.forEach((e) => window.removeEventListener(e, onActive));
