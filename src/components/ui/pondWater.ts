@@ -30,9 +30,17 @@ const STILL = 0.0005;
 const REFRACT = 26;
 // The page is bent much harder than the koi, so the text visibly pulls and
 // squeezes as a ripple passes over it, like print seen through a pond
-const PAGE_REFRACT = 800;
+export const PAGE_REFRACT = 800;
 // Water flatter than this doesn't visibly bend the page
 const MAP_FLAT = 0.001;
+// How the water shows the page under it:
+// - "capture": the page itself is drawn through the water elsewhere
+//   (pondCapture), which only needs the waves, so no layers are drawn here
+// - "filter": the page is bent by an SVG filter fed by pageMap, and only the
+//   light is drawn here
+// - "koi": the page can't be bent, so the koi are bent under it and the light
+//   is laid over it
+export type WaterMode = "capture" | "filter" | "koi";
 // The most the page can be shifted by, either way, in px
 export const PAGE_SHIFT = 64;
 
@@ -57,6 +65,16 @@ export type WaterLook = {
   // how much darker it gets towards the edges, where it reads as deeper
   sheen: number;
   vignette: number;
+};
+
+// The surface's heights, a grid of cols × rows cells CELL px across,
+// starting a cell above and left of the screen's corner. `version` changes
+// whenever they do.
+export type Field = {
+  heights: Float32Array;
+  cols: number;
+  rows: number;
+  version: number;
 };
 
 export type PageMap = {
@@ -84,10 +102,11 @@ export type Water = {
   // cheaper than encoding a PNG, and the browser decodes it off the main
   // thread.
   pageMap: () => PageMap | null;
+  field: () => Field;
   dispose: () => void;
 };
 
-const VERTEX = `#version 300 es
+export const VERTEX = `#version 300 es
 in vec2 aPos;
 out vec2 vUv;
 void main() {
@@ -98,7 +117,7 @@ void main() {
 
 // The surface around a pixel, shared by both layers. Measured two cells
 // apart, which smooths over the grid itself.
-const SURFACE = `#version 300 es
+export const SURFACE = `#version 300 es
 precision highp float;
 uniform sampler2D uHeight;
 uniform vec2 uCell;
@@ -127,8 +146,10 @@ void main() {
   color = texture(uScene, vUv + slope() * uRefract * uPx);
 }`;
 
-// The light the water casts on everything under it
-const OVER = `${SURFACE}
+// The light the water casts on everything under it, given the surface's
+// slope() and its height h() around a point, and vUv. `light` comes back as
+// what to multiply by (uMultiply) or premultiplied light to lay over.
+export const LIGHT = `
 uniform float uMultiply;
 uniform vec3 uTint;
 uniform vec3 uCaustic;
@@ -144,7 +165,7 @@ const float DEPTH = 5.0;
 // The sun, up and to the top left
 const vec3 SUN = vec3(-0.32, -0.42, 0.85);
 
-void main() {
+vec4 waterLight() {
   // Caustics: sunlight bent by the surface bunches up under a bump and
   // spreads out under a dip. How much a patch of light is squeezed is the
   // change in area as it falls to the floor, which comes from how the
@@ -176,8 +197,7 @@ void main() {
     // the tint gathers
     vec3 tint = mix(vec3(1.0), uTint, clamp(0.5 + deep * 1.2 - sky * 0.5, 0.0, 2.0));
     vec3 lit = tint * light * (1.0 - edge) + uGlint * glint * uGlintAlpha;
-    color = vec4(min(lit, 1.0), 1.0);
-    return;
+    return vec4(min(lit, 1.0), 1.0);
   }
   // Premultiplied: gathered light, glints and the sky's reflection, over
   // shade where light spreads and the water deepens
@@ -186,10 +206,15 @@ void main() {
   float shine = glint * uGlintAlpha;
   vec3 rgb = uCaustic * gathered + uGlint * shine;
   float alpha = clamp(gathered + spread + shine, 0.0, 1.0);
-  color = vec4(min(rgb, alpha), alpha);
+  return vec4(min(rgb, alpha), alpha);
 }`;
 
-const rgb = (color: string) =>
+const OVER = `${SURFACE}${LIGHT}
+void main() {
+  color = waterLight();
+}`;
+
+export const rgb = (color: string) =>
   color.split(",").map((part) => Number(part) / 255) as [
     number,
     number,
@@ -265,29 +290,21 @@ const layer = (canvas: HTMLCanvasElement, fragment: string): Layer | null => {
 export const createWater = (
   underCanvas: HTMLCanvasElement,
   overCanvas: HTMLCanvasElement,
-  // Whether the page is bent as a whole, koi included, through pageMap
-  bendsPage: boolean,
+  mode: WaterMode,
 ): Water | null => {
   // When the page is bent as a whole, the koi are bent with it, so they're
   // shown as they are and the under layer isn't needed
-  const under = bendsPage ? null : layer(underCanvas, UNDER);
-  const over = (bendsPage || under) && layer(overCanvas, OVER);
-  if ((!bendsPage && !under) || !over) {
+  const under = mode === "koi" ? layer(underCanvas, UNDER) : null;
+  const over =
+    mode === "filter" || (mode === "koi" && under)
+      ? layer(overCanvas, OVER)
+      : null;
+  if (mode !== "capture" && !over) {
     under?.dispose();
     return null;
   }
-  const layers = under ? [under, over] : [over];
+  const layers = [under, over].filter((l): l is Layer => !!l);
   under?.gl.uniform1f(under.where("uRefract"), REFRACT);
-
-  const uMultiply = over.where("uMultiply");
-  const uTint = over.where("uTint");
-  const uCaustic = over.where("uCaustic");
-  const uCausticAlpha = over.where("uCausticAlpha");
-  const uShadeAlpha = over.where("uShadeAlpha");
-  const uGlint = over.where("uGlint");
-  const uGlintAlpha = over.where("uGlintAlpha");
-  const uSheen = over.where("uSheen");
-  const uVignette = over.where("uVignette");
 
   let cols = 0;
   let rows = 0;
@@ -302,8 +319,10 @@ export const createWater = (
   let behind = 0;
   // Whether the light layer already shows still water in this look
   let drawnStill: WaterLook | null = null;
+  let version = 0;
 
   const upload = () => {
+    version++;
     for (const { gl } of layers) {
       gl.activeTexture(gl.TEXTURE1);
       gl.texImage2D(
@@ -441,19 +460,10 @@ export const createWater = (
     }
 
     // Still water casts the same light every frame: draw it once
-    if (still && drawnStill === look) return;
+    if (!over || (still && drawnStill === look)) return;
     drawnStill = still ? look : null;
-    const o = over.gl;
-    o.uniform1f(uMultiply, look.blend === "multiply" ? 1 : 0);
-    o.uniform3f(uTint, ...rgb(look.tint));
-    o.uniform3f(uCaustic, ...rgb(look.caustic));
-    o.uniform1f(uCausticAlpha, look.causticAlpha);
-    o.uniform1f(uShadeAlpha, look.shadeAlpha);
-    o.uniform3f(uGlint, ...rgb(look.glint));
-    o.uniform1f(uGlintAlpha, look.glintAlpha);
-    o.uniform1f(uSheen, look.sheen);
-    o.uniform1f(uVignette, look.vignette);
-    o.drawArrays(o.TRIANGLES, 0, 3);
+    setLook(over.gl, over.where, look);
+    over.gl.drawArrays(over.gl.TRIANGLES, 0, 3);
   };
 
   // The slope across neighbouring cells: sharper than the shaders' two-cell
@@ -539,6 +549,24 @@ export const createWater = (
     render,
     moving: () => !still,
     pageMap,
+    field: () => ({ heights: now, cols, rows, version }),
     dispose,
   };
+};
+
+// Sets LIGHT's uniforms for a look
+export const setLook = (
+  gl: WebGL2RenderingContext,
+  where: (name: string) => WebGLUniformLocation | null,
+  look: WaterLook,
+) => {
+  gl.uniform1f(where("uMultiply"), look.blend === "multiply" ? 1 : 0);
+  gl.uniform3f(where("uTint"), ...rgb(look.tint));
+  gl.uniform3f(where("uCaustic"), ...rgb(look.caustic));
+  gl.uniform1f(where("uCausticAlpha"), look.causticAlpha);
+  gl.uniform1f(where("uShadeAlpha"), look.shadeAlpha);
+  gl.uniform3f(where("uGlint"), ...rgb(look.glint));
+  gl.uniform1f(where("uGlintAlpha"), look.glintAlpha);
+  gl.uniform1f(where("uSheen"), look.sheen);
+  gl.uniform1f(where("uVignette"), look.vignette);
 };

@@ -46,15 +46,19 @@ export default function RootLayout({
         className={`${regola.className} ${serif.variable} flex min-h-screen flex-col bg-background-light text-sm leading-5 tracking-[-0.0064em] text-text-light-header antialiased [font-weight:460] dark:bg-background-dark dark:text-white`}
       >
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
-          <Header />
-          <CommandPalette posts={posts} projects={projects} />
-          <div
-            data-pond-stones
-            className="md:pb-30 mx-auto w-full max-w-[700px] flex-grow px-6 pb-20 pt-8 md:px-6 md:pt-12"
-          >
-            {children}
+          {/* In zen mode, where the browser can, this is moved into the pond's
+              canvas and drawn under the water */}
+          <div data-pond-page className="flex min-h-screen flex-grow flex-col">
+            <Header />
+            <CommandPalette posts={posts} projects={projects} />
+            <div
+              data-pond-stones
+              className="md:pb-30 mx-auto w-full max-w-[700px] flex-grow px-6 pb-20 pt-8 md:px-6 md:pt-12"
+            >
+              {children}
+            </div>
+            <Footer />
           </div>
-          <Footer />
           <Snowfall />
           <KoiPond />
         </ThemeProvider>

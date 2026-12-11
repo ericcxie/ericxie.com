@@ -1,12 +1,23 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  AnimatePresence,
+  motion,
+  useIsPresent,
+  useReducedMotion,
+} from "framer-motion";
 import { useTheme } from "next-themes";
 import { Fragment, useEffect, useRef } from "react";
 
 import { useZen } from "@/lib/useZen";
 
-import { createWater, PAGE_SHIFT, type Water } from "./pondWater";
+import { canCapture, createCapture, type Capture } from "./pondCapture";
+import {
+  createWater,
+  PAGE_SHIFT,
+  type Water,
+  type WaterMode,
+} from "./pondWater";
 
 // One koi per this much viewport area
 const PX_PER_KOI = 170_000;
@@ -317,6 +328,10 @@ const smooth = (ring: number[]) => {
 };
 
 const BEND_FILTER = "pond-bend";
+// The page, which is drawn into the pond's canvas where the browser can
+const PAGE = "[data-pond-page]";
+// How long the pond takes to fade in or out
+const FADE_SECONDS = 1.6;
 
 // How hard each colour is bent, and the matrix that keeps only that colour.
 // Each keeps its alpha too, or the filter drops its colour as transparent;
@@ -361,6 +376,10 @@ const PondCanvas = () => {
   // A ref, so switching theme restyles the pond without restarting it
   const look = useRef<(typeof LOOKS)[keyof typeof LOOKS]>(LOOKS.dark);
   look.current = resolvedTheme === "light" ? LOOKS.light : LOOKS.dark;
+  // Whether the pond is coming or going, for what fades by hand
+  const isPresent = useIsPresent();
+  const present = useRef(isPresent);
+  present.current = isPresent;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -371,19 +390,35 @@ const PondCanvas = () => {
     // WebGL2 there's no surface, and the koi canvas is shown as it is.
     const surface = waterRef.current;
     const light = lightRef.current;
-    // Chromium can bend the page itself, text and all, through an SVG filter
-    // on what's behind an element. Elsewhere only the koi are bent.
+    // Chrome can draw the page into a canvas, where the water bends it,
+    // koi and light and all, in one go. Other Chromium browsers can bend it
+    // through an SVG filter on what's behind an element. Elsewhere only the
+    // koi are bent.
+    const page = document.querySelector<HTMLElement>(PAGE);
     const bend = bendRef.current;
     const bendMap = bendMapRef.current;
-    const bendsPage = !!bend && !!bendMap && canBendPage();
+    const fallback: WaterMode =
+      bend && bendMap && canBendPage() ? "filter" : "koi";
+    let mode: WaterMode = page && canCapture() ? "capture" : fallback;
     // Phones can't bend the page (every iPhone browser is Safari inside), and
     // water floating over text that doesn't move looks off, so they just get
     // the koi
     const touchFirst = matchMedia("(pointer: coarse)").matches;
     let water: Water | null =
       surface && light && !touchFirst
-        ? createWater(surface, light, bendsPage)
+        ? createWater(surface, light, mode)
         : null;
+    let capture: Capture | null = null;
+    // If the page can't be taken into the canvas, or that goes wrong later,
+    // it's bent the next best way instead
+    const fallBack = () => {
+      capture = null;
+      water?.dispose();
+      mode = fallback;
+      water = surface && light ? createWater(surface, light, mode) : null;
+      if (water && width) water.resize(width, height);
+      showSurface(!!water);
+    };
     // The page map is decoded off the main thread and swapped into the
     // filter once it's ready, one at a time. The last couple stay alive in
     // case the filter reloads its picture.
@@ -392,11 +427,13 @@ const PondCanvas = () => {
     let disposed = false;
     const mapUrls: string[] = [];
     const showSurface = (on: boolean) => {
-      // The koi are shown through the under layer, unless the page bend
-      // takes care of them
-      canvas.style.visibility = on && !bendsPage ? "hidden" : "";
-      if (surface) surface.style.display = on ? "" : "none";
-      if (light) light.style.display = on ? "" : "none";
+      // The koi are shown through the under layer or drawn with the page in
+      // the canvas, unless the SVG filter bends them where they are. The
+      // canvas draws its own light.
+      canvas.style.visibility = on && mode !== "filter" ? "hidden" : "";
+      if (surface)
+        surface.style.display = on && mode !== "capture" ? "" : "none";
+      if (light) light.style.display = on && mode !== "capture" ? "" : "none";
     };
     showSurface(!!water);
     const onLost = () => {
@@ -487,6 +524,7 @@ const PondCanvas = () => {
       canvas.height = height * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       water?.resize(width, height);
+      capture?.resize();
 
       const count = clamp(
         Math.round((width * height) / PX_PER_KOI),
@@ -608,6 +646,10 @@ const PondCanvas = () => {
 
     findStones();
     resize();
+    if (water && page && mode === "capture") {
+      capture = createCapture(page, canvas, water, fallBack);
+      if (!capture) fallBack();
+    }
     window.addEventListener("resize", resize);
     const findTimer = setInterval(findStones, 1000);
 
@@ -1118,6 +1160,7 @@ const PondCanvas = () => {
     };
 
     let frame = 0;
+    let fade = 0;
     let last = performance.now();
     // Now and then something breaks the surface on its own
     let nextDrop = 2;
@@ -1150,9 +1193,16 @@ const PondCanvas = () => {
       // The surface is left still unless something stirs it
       if (water) water.render(canvas, dt, look.current.water);
 
+      // The pond fades in and out over the page in the canvas by hand
+      fade = Math.min(
+        1,
+        Math.max(0, fade + (present.current ? dt : -dt) / FADE_SECONDS),
+      );
+      capture?.frame(look.current.water, look.current.opacity * fade, fade);
+
       // The page is only run through the filter while there are waves to
       // bend it, so still water leaves it crisp and costs nothing
-      if (water && bendsPage && bend && bendMap) {
+      if (water && mode === "filter" && bend && bendMap) {
         let moving = water.moving();
         if (moving && !decoding) {
           const map = water.pageMap();
@@ -1210,6 +1260,7 @@ const PondCanvas = () => {
       window.removeEventListener("touchmove", onTouchMove);
       surface?.removeEventListener("webglcontextlost", onLost);
       light?.removeEventListener("webglcontextlost", onLost);
+      capture?.dispose();
       water?.dispose();
       disposed = true;
       mapUrls.forEach((url) => URL.revokeObjectURL(url));
@@ -1219,7 +1270,7 @@ const PondCanvas = () => {
   const fade = {
     initial: { opacity: 0 },
     exit: { opacity: 0 },
-    transition: { duration: 1.6 },
+    transition: { duration: FADE_SECONDS },
   };
 
   return (
