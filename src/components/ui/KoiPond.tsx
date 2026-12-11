@@ -41,6 +41,14 @@ const GULP = [
   { at: 1.5, width: 0.2, strength: 0.11 },
 ];
 const GULP_LENGTH = 1.7;
+// Now and then a koi gets curious about the little guy, swims over and
+// lingers by him for a while before going back to its business. Only one at a
+// time, and only while he's sitting still: every this many seconds or so,
+// for this long, as close as this
+const LITTLE_GUY = "[data-little-guy] [data-root]";
+const VISIT_EVERY = [14, 30];
+const VISIT_FOR = [3.5, 6];
+const VISIT_CLOSE = 34;
 
 // The page's content sits in the pond like stones: koi steer round whatever is
 // inside the element marked data-pond-stones
@@ -489,6 +497,109 @@ const PondCanvas = () => {
       // Big ones last, so the young swim underneath them
       school.sort((a, b) => a.length - b.length);
     };
+    // The little guy, where he is, and whether he's held still since the last
+    // look: a koi only visits while he's sitting, not while he's being
+    // carried or falling
+    let guy: Point | null = null;
+    let guySettled = false;
+    const findGuy = () => {
+      const el = document.querySelector(LITTLE_GUY);
+      const rect = el?.getBoundingClientRect();
+      const seen =
+        rect && rect.width > 0 && rect.bottom > 0 && rect.top < height
+          ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+          : null;
+      guySettled =
+        !!seen && !!guy && Math.hypot(seen.x - guy.x, seen.y - guy.y) < 2;
+      guy = seen;
+    };
+    // The open water beside him a koi comes to: round the stones if it's
+    // keeping to the water, otherwise right by him
+    const besideGuy = (at: Point): Point => {
+      if (!roundStones) return { x: at.x, y: at.y + VISIT_CLOSE };
+      for (let r = VISIT_CLOSE; r < 260; r += 12) {
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          const x = at.x + Math.cos(a) * r;
+          const y = at.y + Math.sin(a) * r;
+          if (x < 20 || x > width - 20 || y < 20 || y > height - 20) continue;
+          if (!stones.some((stone) => inside(stone, x, y, 50))) return { x, y };
+        }
+      }
+      return { x: at.x, y: at.y + VISIT_CLOSE };
+    };
+    // The koi visiting him, if any, where it's headed, whether it's arrived,
+    // and how long it has left
+    let visit: {
+      koi: Koi;
+      spot: Point;
+      // Where he was when the spot was picked
+      anchor: Point;
+      arrived: boolean;
+      left: number;
+      gulped: boolean;
+    } | null = null;
+    let nextVisit = rand(6, 12);
+    let guyCheck = 0;
+    const visits = (dt: number) => {
+      guyCheck -= dt;
+      if (guyCheck <= 0) {
+        guyCheck = 0.5;
+        findGuy();
+      }
+      if (visit) {
+        const { koi } = visit;
+        visit.left -= dt;
+        const done =
+          !guy ||
+          !guySettled ||
+          koi.scare > 0.3 ||
+          koi.food ||
+          visit.left <= 0 ||
+          !school.includes(koi);
+        if (done) {
+          visit = null;
+          nextVisit = rand(VISIT_EVERY[0], VISIT_EVERY[1]);
+          koi.home = openWater(width, height, roundStones ? stones : []);
+          koi.driftFor = rand(2, 4);
+        } else {
+          // The spot follows him as the page scrolls, but not his fidgets
+          const { anchor } = visit;
+          if (Math.hypot(guy!.x - anchor.x, guy!.y - anchor.y) > 8) {
+            visit.spot = besideGuy(guy!);
+            visit.anchor = guy!;
+          }
+        }
+        return;
+      }
+      nextVisit -= dt;
+      if (nextVisit > 0 || !guy || !guySettled) return;
+      const spot = besideGuy(guy);
+      let nearest: Koi | null = null;
+      let best = Infinity;
+      for (const koi of school) {
+        if (koi.scare > 0.1 || koi.food) continue;
+        const d = Math.hypot(koi.spine[0].x - spot.x, koi.spine[0].y - spot.y);
+        if (d < best) {
+          best = d;
+          nearest = koi;
+        }
+      }
+      if (!nearest) {
+        nextVisit = 3;
+        return;
+      }
+      // Long enough to get there, and then to linger
+      visit = {
+        koi: nearest,
+        spot,
+        anchor: guy,
+        arrived: false,
+        left: Math.min(6 + best / 20, 30),
+        gulped: false,
+      };
+    };
+
     findStones();
     resize();
     window.addEventListener("resize", resize);
@@ -677,6 +788,35 @@ const PondCanvas = () => {
         }
       }
 
+      // Visiting the little guy: it heads for the water beside him, slowing
+      // as it nears, then idles there, turning lazily to keep him in view
+      let idle = 1;
+      if (visit?.koi === koi && !food) {
+        const { spot } = visit;
+        const d = Math.hypot(spot.x - head.x, spot.y - head.y);
+        const to = Math.atan2(spot.y - head.y, spot.x - head.x);
+        if (!visit.arrived && d < VISIT_CLOSE) {
+          visit.arrived = true;
+          visit.left = rand(VISIT_FOR[0], VISIT_FOR[1]);
+        }
+        if (visit.arrived) {
+          // Circles back if it drifts off, otherwise just faces him
+          const look = guy ? Math.atan2(guy.y - head.y, guy.x - head.x) : to;
+          const aim = d > VISIT_CLOSE * 1.6 ? to : look;
+          steer = clamp(turnTo(koi.heading, aim) * 1.2, -0.9, 0.9);
+          idle = 0.25;
+          // It might come up for a gulp of air right by him
+          if (!visit.gulped && visit.left < 2.5) {
+            visit.gulped = true;
+            if (Math.random() < 0.6 && koi.gulp < 0) koi.gulp = 0;
+          }
+        } else {
+          steer = clamp(turnTo(koi.heading, to) * 2, -1.6, 1.6);
+          // Purposeful while it's far off, easing in as it arrives
+          idle = clamp(d / 60, 0.5, 1.6);
+        }
+      }
+
       // Round the stones. It feels for them at its head and a little way ahead,
       // so it starts to turn before it arrives.
       if (roundStones) {
@@ -693,7 +833,9 @@ const PondCanvas = () => {
         const force = Math.min(1, Math.hypot(away.x, away.y));
         if (force > 0) {
           const out = Math.atan2(away.y, away.x);
-          steer += clamp(turnTo(koi.heading, out) * 2.5, -2, 2) * force;
+          // A visiting koi brushes up to the edge rather than shying off it
+          const shy = visit?.koi === koi ? 0.3 : 1;
+          steer += clamp(turnTo(koi.heading, out) * 2.5, -2, 2) * force * shy;
         }
       }
 
@@ -750,7 +892,7 @@ const PondCanvas = () => {
       const snap = 3 + koi.scare * 12;
       koi.turn += (steer - koi.turn) * Math.min(1, dt * snap);
       koi.heading += koi.turn * dt;
-      const pace = koi.cruise * (1 + koi.rush * 4 + koi.scare * 3);
+      const pace = koi.cruise * (idle + koi.rush * 4 + koi.scare * 3);
       koi.speed += (pace - koi.speed) * Math.min(1, dt * 4);
       // Small koi beat their tails faster
       koi.beat += dt * (2 + koi.speed * 0.09) * Math.sqrt(110 / koi.length);
@@ -981,6 +1123,7 @@ const PondCanvas = () => {
       ctx.clearRect(0, 0, width, height);
 
       measure();
+      visits(dt);
       float(dt);
       for (const koi of school) {
         swim(koi, dt, now);

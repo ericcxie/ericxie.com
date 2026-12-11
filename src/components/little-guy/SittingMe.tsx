@@ -2604,6 +2604,8 @@ export const SittingMe = ({
   return (
     <svg
       ref={svgRef}
+      // The koi in zen mode come and look at me
+      data-little-guy
       viewBox="0 -26 40 86"
       aria-hidden
       className={className}
