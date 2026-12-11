@@ -317,9 +317,6 @@ const smooth = (ring: number[]) => {
 };
 
 const BEND_FILTER = "pond-bend";
-const PLAIN_FILTER = "pond-bend-plain";
-// Remembers, for the visit, how much of the bend this computer keeps up with
-const QUALITY_KEY = "pond-quality";
 
 // How hard each colour is bent, and the matrix that keeps only that colour.
 // Each keeps its alpha too, or the filter drops its colour as transparent;
@@ -360,7 +357,6 @@ const PondCanvas = () => {
   const lightRef = useRef<HTMLCanvasElement>(null);
   const bendRef = useRef<HTMLDivElement>(null);
   const bendMapRef = useRef<SVGFEImageElement>(null);
-  const plainMapRef = useRef<SVGFEImageElement>(null);
   const { resolvedTheme } = useTheme();
   // A ref, so switching theme restyles the pond without restarting it
   const look = useRef<(typeof LOOKS)[keyof typeof LOOKS]>(LOOKS.dark);
@@ -379,8 +375,7 @@ const PondCanvas = () => {
     // on what's behind an element. Elsewhere only the koi are bent.
     const bend = bendRef.current;
     const bendMap = bendMapRef.current;
-    const plainMap = plainMapRef.current;
-    const bendsPage = !!bend && !!bendMap && !!plainMap && canBendPage();
+    const bendsPage = !!bend && !!bendMap && canBendPage();
     let water: Water | null =
       surface && light ? createWater(surface, light, bendsPage) : null;
     // The page map is decoded off the main thread and swapped into the
@@ -388,13 +383,6 @@ const PondCanvas = () => {
     // case the filter reloads its picture.
     let bending = "";
     let decoding = false;
-    // How much of the bend this computer can keep up with: 0 all of it, 1
-    // without the colour fringes, 2 none (the water's light still shows).
-    // It steps down when frames drop while the page is bent, and remembers
-    // for the visit.
-    let quality = Number(sessionStorage.getItem(QUALITY_KEY)) || 0;
-    // How often frames have been dropping lately, while bending
-    let dropping = 0;
     let disposed = false;
     const mapUrls: string[] = [];
     const showSurface = (on: boolean) => {
@@ -1159,7 +1147,7 @@ const PondCanvas = () => {
       // The page is only run through the filter while there are waves to
       // bend it, so still water leaves it crisp and costs nothing
       if (water && bendsPage && bend && bendMap) {
-        let moving = water.moving() && quality < 2;
+        let moving = water.moving();
         if (moving && !decoding) {
           const map = water.pageMap();
           if (!map) moving = false;
@@ -1179,11 +1167,9 @@ const PondCanvas = () => {
                   width: `${width}px`,
                   height: `${height}px`,
                 });
-                for (const el of [bendMap, plainMap]) {
-                  el.setAttribute("href", url);
-                  el.setAttribute("width", String(width));
-                  el.setAttribute("height", String(height));
-                }
+                bendMap.setAttribute("href", url);
+                bendMap.setAttribute("width", String(width));
+                bendMap.setAttribute("height", String(height));
                 mapUrls.push(url);
                 while (mapUrls.length > 2)
                   URL.revokeObjectURL(mapUrls.shift()!);
@@ -1197,22 +1183,10 @@ const PondCanvas = () => {
         // Not until there's a map to bend by: without one, the filter would
         // throw the whole page off to one side
         const filter =
-          moving && mapUrls.length > 0
-            ? `url(#${quality ? PLAIN_FILTER : BEND_FILTER})`
-            : "";
+          moving && mapUrls.length > 0 ? `url(#${BEND_FILTER})` : "";
         if (filter !== bending) {
           bending = filter;
           bend.style.backdropFilter = filter;
-          dropping = 0;
-        }
-        // Struggling to keep up while bending: step down a level
-        if (bending) {
-          dropping += ((dt > 0.024 ? 1 : 0) - dropping) * 0.04;
-          if (dropping > 0.5 && quality < 2) {
-            quality++;
-            dropping = 0;
-            sessionStorage.setItem(QUALITY_KEY, String(quality));
-          }
         }
       }
 
@@ -1305,30 +1279,6 @@ const PondCanvas = () => {
             operator="arithmetic"
             k2="1"
             k3="1"
-          />
-        </filter>
-        {/* The same bend in one pass, for computers that can't keep up */}
-        <filter
-          id={PLAIN_FILTER}
-          x="0"
-          y="0"
-          width="100%"
-          height="100%"
-          colorInterpolationFilters="sRGB"
-        >
-          <feImage
-            ref={plainMapRef}
-            x="0"
-            y="0"
-            preserveAspectRatio="none"
-            result="map"
-          />
-          <feDisplacementMap
-            in="SourceGraphic"
-            in2="map"
-            scale={PAGE_SHIFT * 2}
-            xChannelSelector="R"
-            yChannelSelector="G"
           />
         </filter>
       </svg>
