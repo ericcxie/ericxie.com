@@ -31,6 +31,8 @@ const REFRACT = 26;
 // The page is bent much harder than the koi, so the text visibly pulls and
 // squeezes as a ripple passes over it, like print seen through a pond
 const PAGE_REFRACT = 800;
+// Water flatter than this doesn't visibly bend the page
+const MAP_FLAT = 0.001;
 // The most the page can be shifted by, either way, in px
 export const PAGE_SHIFT = 64;
 
@@ -57,6 +59,14 @@ export type WaterLook = {
   vignette: number;
 };
 
+export type PageMap = {
+  image: Blob;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
 export type Water = {
   resize: (width: number, height: number) => void;
   // Push the surface down by `depth` in a soft dimple `reach` px across
@@ -67,10 +77,13 @@ export type Water = {
   moving: () => boolean;
   // How far each part of the page looks shifted, as a displacement map for
   // an SVG filter (red across, green down, each ±PAGE_SHIFT around the
-  // middle), one pixel per grid cell, `width` by `height` px on screen. It's
-  // an uncompressed BMP: building one is far cheaper than encoding a PNG, and
-  // the browser decodes it off the main thread.
-  pageMap: () => { image: Blob; width: number; height: number };
+  // middle), one pixel per grid cell. It only covers the part of the screen
+  // where the water is moving, `width` by `height` px from `left`, `top`, so
+  // the filter only has that much of the page to bend; null when nothing
+  // moves enough to show. It's an uncompressed BMP: building one is far
+  // cheaper than encoding a PNG, and the browser decodes it off the main
+  // thread.
+  pageMap: () => PageMap | null;
   dispose: () => void;
 };
 
@@ -445,19 +458,45 @@ export const createWater = (
 
   // The slope across neighbouring cells: sharper than the shaders' two-cell
   // measure, so the text warps in tight, steep folds
-  const pageMap = () => {
+  const pageMap = (): PageMap | null => {
+    // The cells that are moving, and a little room round them for the
+    // slopes at their edges
+    let x0 = cols;
+    let x1 = -1;
+    let y0 = rows;
+    let y1 = -1;
+    for (let y = 0; y < rows; y++) {
+      const row = y * cols;
+      for (let x = 0; x < cols; x++) {
+        const h = now[row + x];
+        if (h > MAP_FLAT || h < -MAP_FLAT) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < 0) return null;
+    x0 = Math.max(0, x0 - 3);
+    y0 = Math.max(0, y0 - 3);
+    x1 = Math.min(cols - 1, x1 + 3);
+    y1 = Math.min(rows - 1, y1 + 3);
+    const across = x1 - x0 + 1;
+    const down = y1 - y0 + 1;
+
     const header = 54;
-    const bytes = new Uint8Array(header + cols * rows * 4);
+    const bytes = new Uint8Array(header + across * down * 4);
     const view = new DataView(bytes.buffer);
     view.setUint16(0, 0x4d42, true); // "BM"
     view.setUint32(2, bytes.length, true);
     view.setUint32(10, header, true);
     view.setUint32(14, 40, true);
-    view.setInt32(18, cols, true);
-    view.setInt32(22, -rows, true); // top row first
+    view.setInt32(18, across, true);
+    view.setInt32(22, -down, true); // top row first
     view.setUint16(26, 1, true);
     view.setUint16(28, 32, true);
-    view.setUint32(34, cols * rows * 4, true);
+    view.setUint32(34, across * down * 4, true);
 
     const at = (x: number, y: number) =>
       now[
@@ -469,8 +508,8 @@ export const createWater = (
         255 * Math.min(1, Math.max(0, 0.5 + shift / (2 * PAGE_SHIFT))),
       );
     let i = header;
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
         // Stored blue, green, red
         bytes[i] = 128;
         bytes[i + 1] = toByte(
@@ -485,8 +524,10 @@ export const createWater = (
     }
     return {
       image: new Blob([bytes], { type: "image/bmp" }),
-      width: cols * CELL,
-      height: rows * CELL,
+      left: x0 * CELL,
+      top: y0 * CELL,
+      width: across * CELL,
+      height: down * CELL,
     };
   };
 
