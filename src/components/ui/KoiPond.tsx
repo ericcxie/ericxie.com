@@ -376,8 +376,14 @@ const PondCanvas = () => {
     const bend = bendRef.current;
     const bendMap = bendMapRef.current;
     const bendsPage = !!bend && !!bendMap && canBendPage();
+    // Phones can't bend the page (every iPhone browser is Safari inside), and
+    // water floating over text that doesn't move looks off, so they just get
+    // the koi
+    const touchFirst = matchMedia("(pointer: coarse)").matches;
     let water: Water | null =
-      surface && light ? createWater(surface, light, bendsPage) : null;
+      surface && light && !touchFirst
+        ? createWater(surface, light, bendsPage)
+        : null;
     // The page map is decoded off the main thread and swapped into the
     // filter once it's ready, one at a time. The last couple stay alive in
     // case the filter reloads its picture.
