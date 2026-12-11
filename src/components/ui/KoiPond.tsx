@@ -2,9 +2,11 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useTheme } from "next-themes";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 
 import { useZen } from "@/lib/useZen";
+
+import { createWater, PAGE_SHIFT, type Water } from "./pondWater";
 
 // One koi per this much viewport area
 const PX_PER_KOI = 170_000;
@@ -20,6 +22,25 @@ const GIRTH = 0.11;
 
 // Koi turn away from a moving pointer inside this radius
 const SHY_REACH = 150;
+// A pointer that sweeps right over a koi startles it: it flicks round and
+// darts off, and the fright passes to its neighbours within this distance.
+// How close counts as "over" it grows with how fast the pointer moves.
+const STARTLE_SPEED = 120;
+const STARTLE_SPREAD = 130;
+// How long a fright takes to pass: it halves in about this many seconds
+const CALM_DOWN = 0.7;
+// Koi glide under the surface without marking it, but now and then one
+// rises to gulp air: every this many seconds or so. The gulp presses into the
+// water gently rather than all at once, then it settles with a couple of
+// softer pulses, so the rings keep coming for a moment: each pulse's time,
+// width and strength, in seconds and how hard it presses each second
+const RISE_EVERY = [6, 16];
+const GULP = [
+  { at: 0.25, width: 0.25, strength: 0.4 },
+  { at: 0.9, width: 0.22, strength: 0.2 },
+  { at: 1.5, width: 0.2, strength: 0.11 },
+];
+const GULP_LENGTH = 1.7;
 
 // The page's content sits in the pond like stones: koi steer round whatever is
 // inside the element marked data-pond-stones
@@ -46,6 +67,12 @@ const SMELL_REACH = 520;
 // Clicks on these are for the page, not the pond
 const NOT_WATER = "a, button, input, textarea, select, label, [role='button']";
 
+// A hand trailed through the water: how wide its wake is, and how deep it
+// pushes at full speed (px per second)
+const WAKE_REACH = 18;
+const WAKE_DEPTH = 0.22;
+const WAKE_FULL_SPEED = 1400;
+
 const SKIN = {
   white: "243, 238, 229",
   red: "216, 70, 42",
@@ -66,6 +93,17 @@ const LOOKS = {
     pool: "255, 255, 255",
     ripple: "205, 228, 232",
     pellet: "214, 168, 104",
+    water: {
+      blend: "normal" as const,
+      tint: "255, 255, 255",
+      caustic: "200, 232, 238",
+      causticAlpha: 0.75,
+      shadeAlpha: 0.9,
+      glint: "240, 248, 250",
+      glintAlpha: 1,
+      sheen: 1,
+      vignette: 0.3,
+    },
   },
   light: {
     opacity: 0.8,
@@ -74,6 +112,17 @@ const LOOKS = {
     pool: null,
     ripple: "70, 100, 112",
     pellet: "150, 104, 52",
+    water: {
+      blend: "multiply" as const,
+      tint: "246, 251, 252",
+      caustic: "255, 255, 255",
+      causticAlpha: 0,
+      shadeAlpha: 0,
+      glint: "255, 255, 255",
+      glintAlpha: 1,
+      sheen: 1,
+      vignette: 0.05,
+    },
   },
 };
 
@@ -111,6 +160,13 @@ type Koi = {
   home: Point;
   // How hurried it is, 0 to 1: up near the pointer, easing back down
   rush: number;
+  // Seconds until it next rises for air
+  rise: number;
+  // How long ago it started gulping air, or -1 when it isn't
+  gulp: number;
+  // How frightened it is, 0 to 1, and what of
+  scare: number;
+  scaredOf: Point;
   // The pellet it's going for. It sticks with one, so a second handful
   // doesn't yank it around.
   food: Pellet | null;
@@ -220,6 +276,10 @@ const spawn = (head: Point, scale: number): Koi => {
     driftFor: 0,
     home: head,
     rush: 0,
+    rise: RISE_EVERY[0] + Math.random() * (RISE_EVERY[1] - RISE_EVERY[0]),
+    gulp: -1,
+    scare: 0,
+    scaredOf: { x: 0, y: 0 },
     food: null,
     alpha: 1,
     ...paint(),
@@ -248,8 +308,47 @@ const smooth = (ring: number[]) => {
   return path;
 };
 
+const BEND_FILTER = "pond-bend";
+
+// How hard each colour is bent, and the matrix that keeps only that colour.
+// Each keeps its alpha too, or the filter drops its colour as transparent;
+// the three alphas add up past opaque and are clamped back.
+const DISPERSION = [
+  {
+    channel: "red",
+    bend: 0.9,
+    keep: "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0",
+  },
+  {
+    channel: "green",
+    bend: 1,
+    keep: "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0",
+  },
+  {
+    channel: "blue",
+    bend: 1.14,
+    keep: "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0",
+  },
+];
+
+// SVG filters behind an element are Chromium's alone. Elsewhere the property
+// may parse and then draw nothing, so it goes by the browser, not CSS.supports.
+const canBendPage = () => {
+  const brands =
+    (
+      navigator as Navigator & {
+        userAgentData?: { brands: { brand: string }[] };
+      }
+    ).userAgentData?.brands ?? [];
+  return brands.some(({ brand }) => brand === "Chromium");
+};
+
 const PondCanvas = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const waterRef = useRef<HTMLCanvasElement>(null);
+  const lightRef = useRef<HTMLCanvasElement>(null);
+  const bendRef = useRef<HTMLDivElement>(null);
+  const bendMapRef = useRef<SVGFEImageElement>(null);
   const { resolvedTheme } = useTheme();
   // A ref, so switching theme restyles the pond without restarting it
   const look = useRef<(typeof LOOKS)[keyof typeof LOOKS]>(LOOKS.dark);
@@ -260,14 +359,51 @@ const PondCanvas = () => {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
 
+    // The koi are drawn here, then shown through the water on top. Without
+    // WebGL2 there's no surface, and the koi canvas is shown as it is.
+    const surface = waterRef.current;
+    const light = lightRef.current;
+    // Chromium can bend the page itself, text and all, through an SVG filter
+    // on what's behind an element. Elsewhere only the koi are bent.
+    const bend = bendRef.current;
+    const bendMap = bendMapRef.current;
+    const bendsPage = !!bend && !!bendMap && canBendPage();
+    let water: Water | null =
+      surface && light ? createWater(surface, light, bendsPage) : null;
+    // The page map is decoded off the main thread and swapped into the
+    // filter once it's ready, one at a time. The last couple stay alive in
+    // case the filter reloads its picture.
+    let bending = false;
+    let decoding = false;
+    let disposed = false;
+    const mapUrls: string[] = [];
+    const showSurface = (on: boolean) => {
+      // The koi are shown through the under layer, unless the page bend
+      // takes care of them
+      canvas.style.visibility = on && !bendsPage ? "hidden" : "";
+      if (surface) surface.style.display = on ? "" : "none";
+      if (light) light.style.display = on ? "" : "none";
+    };
+    showSurface(!!water);
+    const onLost = () => {
+      water = null;
+      showSurface(false);
+    };
+    surface?.addEventListener("webglcontextlost", onLost);
+    light?.addEventListener("webglcontextlost", onLost);
+
     let width = 0;
     let height = 0;
     const school: Koi[] = [];
     const ripples: Ripple[] = [];
     let pellets: Pellet[] = [];
 
-    const ring = (x: number, y: number, reach: number, rings = 2) =>
-      ripples.push({ x, y, age: 0, life: 2 + reach / 60, reach, rings });
+    // With a surface, something breaking it is a dimple in the water;
+    // without, it's drawn as rings
+    const ring = (x: number, y: number, reach: number, rings = 2) => {
+      if (water) water.disturb(x, y, 0.05 + reach / 400, reach * 0.4);
+      else ripples.push({ x, y, age: 0, life: 2 + reach / 60, reach, rings });
+    };
 
     // Pages come and go, so the list of stones is re-read now and then. They
     // move as the page scrolls, so they're measured every frame.
@@ -336,6 +472,7 @@ const PondCanvas = () => {
       canvas.width = width * dpr;
       canvas.height = height * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      water?.resize(width, height);
 
       const count = clamp(
         Math.round((width * height) / PX_PER_KOI),
@@ -357,14 +494,57 @@ const PondCanvas = () => {
     window.addEventListener("resize", resize);
     const findTimer = setInterval(findStones, 1000);
 
-    const pointer = { x: 0, y: 0, time: -Infinity };
+    // Where the pointer (or a finger) is, when it last moved and how fast
+    const pointer = { x: 0, y: 0, time: -Infinity, speed: 0 };
+    const point = (x: number, y: number) => {
+      const time = performance.now();
+      const gap = time - pointer.time;
+      const moved = Math.hypot(x - pointer.x, y - pointer.y);
+      // Eased, so one jumpy event doesn't count as a lunge
+      const speed = gap < 200 ? moved / Math.max(gap / 1000, 1 / 240) : 0;
+      pointer.speed += (speed - pointer.speed) * 0.5;
+      Object.assign(pointer, { x, y, time });
+    };
     const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType === "touch") return;
-      pointer.x = e.clientX;
-      pointer.y = e.clientY;
-      pointer.time = performance.now();
+      if (e.pointerType !== "touch") point(e.clientX, e.clientY);
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
+
+    // Moving through the water leaves a wake: dimples laid along the way,
+    // deeper the faster it goes. A pause starts a fresh stroke.
+    const hand = { x: 0, y: 0, time: -Infinity };
+    const trail = (x: number, y: number) => {
+      const time = performance.now();
+      const gap = time - hand.time;
+      const from = { ...hand };
+      Object.assign(hand, { x, y, time });
+      if (!water || gap > 120) return;
+      const distance = Math.hypot(x - from.x, y - from.y);
+      if (distance < 1) return;
+      const speed = distance / Math.max(gap / 1000, 1 / 240);
+      const depth = WAKE_DEPTH * Math.min(1, speed / WAKE_FULL_SPEED);
+      const steps = Math.ceil(distance / 6);
+      for (let i = 1; i <= steps; i++) {
+        water.disturb(
+          from.x + ((x - from.x) * i) / steps,
+          from.y + ((y - from.y) * i) / steps,
+          depth / Math.sqrt(steps),
+          WAKE_REACH,
+        );
+      }
+    };
+    const onMouseMove = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") trail(e.clientX, e.clientY);
+    };
+    // Touch goes by touchmove, which keeps coming while the page scrolls
+    const onTouchMove = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      if (!touch) return;
+      point(touch.clientX, touch.clientY);
+      trail(touch.clientX, touch.clientY);
+    };
+    window.addEventListener("pointermove", onMouseMove, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
 
     // A click or tap on the water throws in a handful of food. Links, buttons
     // and text being selected are left alone, and so is the content itself
@@ -436,6 +616,25 @@ const PondCanvas = () => {
       return (koi.food = nearest);
     };
 
+    // A fright, and the fainter fright it gives the koi nearby
+    const startle = (koi: Koi, of: Point, scare: number) => {
+      if (scare <= koi.scare + 0.1) return;
+      koi.scare = scare;
+      koi.scaredOf = { x: of.x, y: of.y };
+      koi.food = null;
+      // A quick flick of the tail as it goes
+      koi.beat += Math.PI * 0.6;
+      if (scare < 0.4) return;
+      const [head] = koi.spine;
+      for (const other of school) {
+        if (other === koi) continue;
+        const [h] = other.spine;
+        if (Math.hypot(h.x - head.x, h.y - head.y) < STARTLE_SPREAD) {
+          startle(other, of, scare * 0.55);
+        }
+      }
+    };
+
     const swim = (koi: Koi, dt: number, now: number) => {
       const [head] = koi.spine;
 
@@ -460,8 +659,9 @@ const PondCanvas = () => {
       }
 
       // Food comes before wandering: it turns for the pellet, and only speeds
-      // up once it's pointing at it, so it doesn't circle one it can't reach
-      const food = smell(koi);
+      // up once it's pointing at it, so it doesn't circle one it can't reach.
+      // A frightened koi forgets about food for a moment.
+      const food = koi.scare < 0.3 ? smell(koi) : null;
       let hunger = 0;
       if (food) {
         const to = Math.atan2(food.y - head.y, food.x - head.x);
@@ -517,16 +717,72 @@ const PondCanvas = () => {
       }
       koi.rush = Math.max(koi.rush * Math.exp(-dt * 1.1), hunger * 0.3);
 
-      // Eased, so it never jerks into a turn or a sprint
-      koi.turn += (steer - koi.turn) * Math.min(1, dt * 3);
+      // A pointer sweeping across its body startles it, food or not
+      if (now - pointer.time < 120 && pointer.speed > STARTLE_SPEED) {
+        const reach =
+          koi.length * GIRTH * 2 + 14 + Math.min(pointer.speed * 0.03, 40);
+        const over = koi.spine.some(
+          ({ x, y }, i) =>
+            i % 2 === 0 && Math.hypot(x - pointer.x, y - pointer.y) < reach,
+        );
+        if (over) startle(koi, pointer, 1);
+      }
+
+      // Frightened, it whips round and bolts directly away
+      if (koi.scare > 0.02) {
+        const away = Math.atan2(
+          head.y - koi.scaredOf.y,
+          head.x - koi.scaredOf.x,
+        );
+        const flee = clamp(turnTo(koi.heading, away) * 5, -5, 5);
+        steer = steer * (1 - koi.scare) + flee * koi.scare;
+        koi.rush = Math.max(koi.rush, koi.scare);
+        koi.scare *= Math.exp((-dt * Math.LN2) / CALM_DOWN);
+        // Its tail churns the water as it goes
+        if (water && koi.scare > 0.15) {
+          const tail = koi.spine[NODES - 3];
+          water.disturb(tail.x, tail.y, 0.05 * koi.scare, koi.length * 0.14);
+        }
+      }
+
+      // Eased, so it never jerks into a turn or a sprint, except when it's
+      // frightened and flicks round
+      const snap = 3 + koi.scare * 12;
+      koi.turn += (steer - koi.turn) * Math.min(1, dt * snap);
       koi.heading += koi.turn * dt;
-      const pace = koi.cruise * (1 + koi.rush * 4);
+      const pace = koi.cruise * (1 + koi.rush * 4 + koi.scare * 3);
       koi.speed += (pace - koi.speed) * Math.min(1, dt * 4);
       // Small koi beat their tails faster
       koi.beat += dt * (2 + koi.speed * 0.09) * Math.sqrt(110 / koi.length);
 
       head.x += Math.cos(koi.heading) * koi.speed * dt;
       head.y += Math.sin(koi.heading) * koi.speed * dt;
+
+      // Now and then it rises and gulps a little air at the surface, unless
+      // something has just frightened it
+      koi.rise -= dt;
+      if (koi.rise <= 0) {
+        koi.rise =
+          RISE_EVERY[0] + Math.random() * (RISE_EVERY[1] - RISE_EVERY[0]);
+        if (koi.scare < 0.2) koi.gulp = 0;
+      }
+      if (koi.gulp >= 0) {
+        let press = 0;
+        for (const { at, width, strength } of GULP) {
+          const t = 1 - ((koi.gulp - at) / width) ** 2;
+          if (t > 0) press += strength * t * t;
+        }
+        if (water && press > 0) {
+          water.disturb(
+            head.x,
+            head.y,
+            press * dt * (koi.length / 110),
+            koi.length * 0.22,
+          );
+        }
+        koi.gulp += dt;
+        if (koi.gulp > GULP_LENGTH || koi.scare >= 0.2) koi.gulp = -1;
+      }
 
       const gap = (koi.length * BODY) / (NODES - 1);
       for (let i = 1; i < NODES; i++) {
@@ -742,43 +998,40 @@ const PondCanvas = () => {
         ctx.fill();
       }
 
-      nextDrop -= dt;
-      if (nextDrop <= 0) {
-        nextDrop = rand(2.5, 6);
-        ripples.push({
-          x: rand(0, width),
-          y: rand(0, height),
-          age: 0,
-          life: 3,
-          reach: rand(22, 38),
-          rings: 2,
-        });
-      }
+      // The surface is left still unless something stirs it
+      if (water) water.render(canvas, dt, look.current.water);
 
-      ctx.lineWidth = 1.2;
-      for (let i = ripples.length - 1; i >= 0; i--) {
-        const ripple = ripples[i];
-        ripple.age += dt;
-        if (ripple.age >= ripple.life) {
-          ripples.splice(i, 1);
-          continue;
+      // The page is only run through the filter while there are waves to
+      // bend it, so still water leaves it crisp and costs nothing
+      if (water && bendsPage && bend && bendMap) {
+        const moving = water.moving();
+        if (moving && !decoding) {
+          decoding = true;
+          const { image, width, height } = water.pageMap();
+          const url = URL.createObjectURL(image);
+          const img = new Image();
+          img.src = url;
+          img
+            .decode()
+            .then(() => {
+              if (disposed) return URL.revokeObjectURL(url);
+              bendMap.setAttribute("href", url);
+              bendMap.setAttribute("width", String(width));
+              bendMap.setAttribute("height", String(height));
+              mapUrls.push(url);
+              while (mapUrls.length > 2) URL.revokeObjectURL(mapUrls.shift()!);
+            })
+            .catch(() => URL.revokeObjectURL(url))
+            .finally(() => {
+              decoding = false;
+            });
         }
-        // Each ring sets off a little after the one before, and is fainter
-        for (let ring = 0; ring < ripple.rings; ring++) {
-          const delay = ring * 0.16;
-          const t = (ripple.age / ripple.life - delay) / (1 - delay);
-          if (t <= 0) continue;
-          ctx.beginPath();
-          ctx.arc(
-            ripple.x,
-            ripple.y,
-            ripple.reach * (1 - (1 - t) * (1 - t)),
-            0,
-            Math.PI * 2,
-          );
-          const alpha = (1 - t) * (1 - t) * 0.55 * (1 - ring * 0.25);
-          ctx.strokeStyle = `rgba(${look.current.ripple}, ${alpha})`;
-          ctx.stroke();
+        // Not until there's a map to bend by: without one, the filter would
+        // throw the whole page off to one side
+        const bendNow = moving && mapUrls.length > 0;
+        if (bendNow !== bending) {
+          bending = bendNow;
+          bend.style.backdropFilter = bending ? `url(#${BEND_FILTER})` : "";
         }
       }
 
@@ -792,28 +1045,129 @@ const PondCanvas = () => {
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("click", onClick);
+      window.removeEventListener("pointermove", onMouseMove);
+      window.removeEventListener("touchmove", onTouchMove);
+      surface?.removeEventListener("webglcontextlost", onLost);
+      light?.removeEventListener("webglcontextlost", onLost);
+      water?.dispose();
+      disposed = true;
+      mapUrls.forEach((url) => URL.revokeObjectURL(url));
     };
   }, []);
 
+  const fade = {
+    initial: { opacity: 0 },
+    exit: { opacity: 0 },
+    transition: { duration: 1.6 },
+  };
+
   return (
-    <motion.canvas
-      ref={canvasRef}
-      aria-hidden
-      // Behind the page, so the koi swim under the text
-      className="pointer-events-none fixed inset-0 -z-10 h-full w-full"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: look.current.opacity }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 1.6 }}
-    />
+    <>
+      <motion.div
+        aria-hidden
+        // Behind the page, so the koi swim under the text
+        className="pointer-events-none fixed inset-0 -z-10"
+        animate={{ opacity: look.current.opacity }}
+        {...fade}
+      >
+        <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+        <canvas ref={waterRef} className="absolute inset-0 h-full w-full" />
+      </motion.div>
+      {/* Bends the page behind it, text and all, while the water moves */}
+      <svg aria-hidden className="pointer-events-none fixed h-0 w-0">
+        <filter
+          id={BEND_FILTER}
+          x="0"
+          y="0"
+          width="100%"
+          height="100%"
+          colorInterpolationFilters="sRGB"
+        >
+          <feImage
+            ref={bendMapRef}
+            x="0"
+            y="0"
+            preserveAspectRatio="none"
+            result="map"
+          />
+          {/* Each colour bends a little differently, blue the most, so the
+              steep folds fringe with colour the way light through water does */}
+          {DISPERSION.map(({ channel, bend, keep }) => (
+            <Fragment key={channel}>
+              <feDisplacementMap
+                in="SourceGraphic"
+                in2="map"
+                scale={PAGE_SHIFT * 2 * bend}
+                xChannelSelector="R"
+                yChannelSelector="G"
+                result={`${channel}-bent`}
+              />
+              <feColorMatrix
+                in={`${channel}-bent`}
+                type="matrix"
+                values={keep}
+                result={channel}
+              />
+            </Fragment>
+          ))}
+          <feComposite
+            in="red"
+            in2="green"
+            operator="arithmetic"
+            k2="1"
+            k3="1"
+            result="red-green"
+          />
+          <feComposite
+            in="red-green"
+            in2="blue"
+            operator="arithmetic"
+            k2="1"
+            k3="1"
+          />
+        </filter>
+      </svg>
+      <div
+        ref={bendRef}
+        aria-hidden
+        className="pointer-events-none fixed inset-0 z-[79]"
+      />
+      <motion.canvas
+        ref={lightRef}
+        aria-hidden
+        // Over the page, so the cards and text are under the water too. Below
+        // the snow and the command palette, which are above the pond.
+        className="pointer-events-none fixed inset-0 z-[80] h-full w-full"
+        style={{ mixBlendMode: look.current.water.blend }}
+        animate={{ opacity: 1 }}
+        {...fade}
+      />
+    </>
   );
 };
 
+// Typing w (outside a text field) dives in or climbs out. Unadvertised.
+const useZenKey = (toggle: () => void) => {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "w" || e.repeat) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      if (document.querySelector("[aria-modal='true']")) return;
+      toggle();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggle]);
+};
+
 // Easter egg: a koi pond behind the whole page, toggled from the command
-// palette. The koi swim round the content, and a click on the water feeds them.
+// palette or with w. The koi swim round the content, and a click on the water feeds them.
 export const KoiPond = () => {
-  const { isZen } = useZen();
+  const { isZen, toggle } = useZen();
   const reduceMotion = useReducedMotion();
+  useZenKey(toggle);
 
   return (
     <AnimatePresence>
