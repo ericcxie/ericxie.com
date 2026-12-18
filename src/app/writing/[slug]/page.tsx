@@ -5,7 +5,7 @@ import { getAllPosts, getPostData } from "@/lib/blogs";
 import PostBody from "../components/PostBody";
 import { PostEnd } from "@/components/ui/Cameos";
 
-type Params = { params: { slug: string } };
+type Params = { params: Promise<{ slug: string }> };
 
 // Posts are pre-built at deploy; an unknown slug is a 404 rather than a crash
 export const dynamicParams = false;
@@ -15,12 +15,12 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const post = await getPostData(params.slug);
+  const post = await getPostData((await params).slug);
   return { title: `${post.title} · Eric Xie` };
 }
 
 const Post = async ({ params }: Params) => {
-  const postData = await getPostData(params.slug);
+  const postData = await getPostData((await params).slug);
 
   return (
     <section className="flex flex-col gap-8">
