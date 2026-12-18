@@ -9,7 +9,7 @@ import { ProjectFigure } from "@/components/ui/ProjectFigure";
 import { getAllPosts } from "@/lib/blogs";
 import { getAllProjects, getProjectData } from "@/lib/projects";
 
-type Params = { params: { slug: string } };
+type Params = { params: Promise<{ slug: string }> };
 
 export const dynamicParams = false;
 
@@ -18,7 +18,7 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const project = await getProjectData(params.slug);
+  const project = await getProjectData((await params).slug);
   return {
     title: `${project.title} · Eric Xie`,
     description: project.description,
@@ -60,7 +60,7 @@ const Row = ({
 );
 
 const Project = async ({ params }: Params) => {
-  const project = await getProjectData(params.slug);
+  const project = await getProjectData((await params).slug);
   const post = getAllPosts().find((p) => p.id === project.post);
 
   return (
